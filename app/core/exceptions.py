@@ -1,0 +1,58 @@
+class DevAgentError(Exception):
+    """Base exception for DevAgent Lab."""
+    pass
+
+
+class ConfigurationError(DevAgentError):
+    """Invalid application configuration."""
+    pass
+
+
+class TaskError(DevAgentError):
+    """Task creation or execution failed."""
+    pass
+
+
+class WorkspaceError(DevAgentError):
+    """Workspace operation failed."""
+    pass
+
+
+class WorkspaceAccessError(WorkspaceError):
+    """Attempted access outside the workspace."""
+    pass
+
+
+class FileLimitExceededError(WorkspaceError):
+    """Maximum project file count exceeded."""
+    pass
+
+
+class FileSizeExceededError(WorkspaceError):
+    """Maximum file size exceeded."""
+    pass
+
+
+class ToolExecutionError(DevAgentError):
+    """Tool execution failed."""
+    pass
+
+
+class PlanningError(DevAgentError):
+    """Website planning failed."""
+    pass
+
+
+class ContextLimitExceededError(DevAgentError):
+    """Maximum input context budget exceeded."""
+    pass
+
+
+class ExecutionLimitExceededError(DevAgentError):
+    """Maximum agent iterations exceeded."""
+    pass
+
+
+class ExecutionTimeoutError(DevAgentError):
+    """Maximum execution time exceeded."""
+    pass

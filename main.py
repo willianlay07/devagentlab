@@ -1,42 +1,89 @@
-import os
-from pathlib import Path
+from pydantic import ValidationError
 
-from dotenv import load_dotenv
-
+from app.core.config import get_config
+from app.core.exceptions import ConfigurationError
 
 def main():
 
-    load_dotenv()
+    try:
+        config = get_config()
 
-    app_name = os.getenv("APP_NAME", "DevAgent Lab")
-    app_version = os.getenv("APP_VERSION", "1.0.0")
-    model_name = os.getenv("OPENAI_MODEL")
+        api_key = config.openai_api_key.get_secret_value()
 
-    api_key = os.getenv("OPENAI_API_KEY")
+        if (
+            not api_key.strip()
+            or api_key == "your_openai_api_key"
+        ):
+            raise ConfigurationError(
+                "OpenAI API key is not configured."
+            )
 
-    workspace_root = Path(
-        os.getenv("WORKSPACE_ROOT", "./workspaces")
-    ).resolve()
+        config.workspace_path.mkdir(
+            parents=True,
+            exist_ok=True,
+        )
 
-    workspace_root.mkdir(
-        parents=True,
-        exist_ok=True
-    )
+        print("=" * 55)
+        print(f"{config.app_name} v{config.app_version}")
+        print("Autonomous AI Website Coding Agent")
+        print("=" * 55)
 
-    print("=" * 50)
-    print(f"{app_name} v{app_version}")
-    print("Autonomous AI Website Coding Agent")
-    print("=" * 50)
+        print(f"Environment: {config.app_env}")
+        print(f"Model: {config.openai_model}")
 
-    print(f"Model: {model_name}")
-    print(f"Workspace: {workspace_root}")
+        print(
+            f"Temperature: "
+            f"{config.agent_temperature}"
+        )
 
-    if not api_key or api_key == "your_openai_api_key":
-        print("Error: OpenAI API key is not configured.")
-        return
+        print(
+            f"Max iterations: "
+            f"{config.agent_max_iterations}"
+        )
 
-    print("Environment configuration: OK")
-    print("Project setup completed successfully.")
+        print(
+            f"Max input tokens: "
+            f"{config.agent_max_input_tokens}"
+        )
+
+        print(
+            f"Max output tokens: "
+            f"{config.agent_max_output_tokens}"
+        )
+
+        print(
+            f"Execution timeout: "
+            f"{config.agent_max_execution_seconds}s"
+        )
+
+        print(
+            f"Workspace: "
+            f"{config.workspace_path}"
+        )
+
+        print(
+            f"Max project files: "
+            f"{config.max_project_files}"
+        )
+
+        print("=" * 55)
+        print("Agent configuration loaded successfully.")
+
+    except ValidationError as error:
+
+        print("Invalid agent configuration.")
+
+        for item in error.errors(
+            include_input=False
+        ):
+            print(
+                f"{item['loc']}: "
+                f"{item['msg']}"
+            )
+
+    except ConfigurationError as error:
+
+        print(f"Configuration error: {error}")
 
 
 if __name__ == "__main__":
