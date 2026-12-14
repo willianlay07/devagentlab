@@ -15,6 +15,8 @@ from app.managers.workspace_manager import (
     WorkspaceManager,
 )
 
+from app.managers.tool_manager import ToolManager
+
 
 def main():
 
@@ -51,13 +53,11 @@ def main():
             "\nEnter your website instruction:\n> "
         )
 
-        # Step 1: Create task
+        # Step 1: Initialize task
 
         state = task_manager.create_task(
             instruction
         )
-
-        print("\n[INFO] Task initialized.")
 
         # Step 2: Create workspace
 
@@ -69,17 +69,6 @@ def main():
 
         state["workspace_path"] = str(workspace)
 
-        state["logs"].append(
-            task_manager.create_log(
-                level="INFO",
-                message="Project workspace created.",
-            )
-        )
-
-        print("[INFO] Workspace created.")
-
-        # Step 3: Update task status
-
         state["status"] = (
             task_manager.update_status(
                 state["status"],
@@ -87,65 +76,124 @@ def main():
             )
         )
 
-        state["logs"].append(
-            task_manager.create_log(
-                level="INFO",
-                message="Task is ready for planning.",
-            )
+        # Step 3: Initialize Tool Manager
+
+        tool_manager = ToolManager(
+            workspace_manager=workspace_manager,
+            project_id=state["project_id"],
         )
 
-        # Step 4: List existing files
+        print("\nAvailable tools:")
 
-        state["generated_files"] = (
-            workspace_manager.list_files(
-                state["project_id"]
-            )
+        pprint(
+            tool_manager.get_tool_names()
         )
 
-        # Step 5: Display result
+        # Step 4: Create file
+
+        html_content = """<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+    <title>DevAgent Lab</title>
+</head>
+<body>
+    <h1>Hello from DevAgent Lab</h1>
+</body>
+</html>
+"""
+
+        result = tool_manager.execute_tool(
+            name="create_file",
+            arguments={
+                "path": "index.html",
+                "content": html_content,
+            },
+        )
+
+        print("\nCreate file result:")
+
+        pprint(result)
+
+        # Step 5: Read file
+
+        result = tool_manager.execute_tool(
+            name="read_file",
+            arguments={
+                "path": "index.html",
+            },
+        )
+
+        print("\nRead file result:")
+
+        pprint(result)
+
+        # Step 6: Update file
+
+        updated_content = html_content.replace(
+            "Hello from DevAgent Lab",
+            "Welcome to my personal website",
+        )
+
+        result = tool_manager.execute_tool(
+            name="update_file",
+            arguments={
+                "path": "index.html",
+                "content": updated_content,
+            },
+        )
+
+        print("\nUpdate file result:")
+
+        pprint(result)
+
+        # Step 7: List files
+
+        result = tool_manager.execute_tool(
+            name="list_files",
+            arguments={},
+        )
+
+        print("\nList files result:")
+
+        pprint(result)
+
+        if result["success"]:
+
+            state["generated_files"] = (
+                result["result"]
+            )
+
+        # Step 8: Test blocked file access
+
+        result = tool_manager.execute_tool(
+            name="read_file",
+            arguments={
+                "path": "../../.env",
+            },
+        )
+
+        print("\nSecurity validation result:")
+
+        pprint(result)
 
         print("\n" + "=" * 55)
-        print("TASK INFORMATION")
-        print("=" * 55)
 
         print(f"Task ID: {state['task_id']}")
 
-        print(
-            f"Project ID: "
-            f"{state['project_id']}"
-        )
-
-        print(
-            f"Instruction: "
-            f"{state['instruction']}"
-        )
+        print(f"Project ID: {state['project_id']}")
 
         print(f"Status: {state['status']}")
 
-        print(
-            f"Workspace: "
-            f"{state['workspace_path']}"
-        )
+        print(f"Workspace: {state['workspace_path']}")
 
-        print(
-            f"Generated files: "
-            f"{state['generated_files']}"
-        )
+        print(f"Files: {state['generated_files']}")
 
-        print(
-            f"Max iterations: "
-            f"{state['max_iterations']}"
-        )
+        print("=" * 55)
 
-        print("\nExecution logs:")
-
-        pprint(state["logs"])
-
-        print("\n[INFO] Task setup completed.")
-
-        print(
-            "[INFO] Ready for Task Planner."
-        )
+        print("Tool Manager demonstration finished.")
 
     except ValidationError as error:
 
