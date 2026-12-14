@@ -1,0 +1,38 @@
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Virtual environment
+.venv/
+venv/
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Testing
+.pytest_cache/
+.coverage
+htmlcov/
+
+# IDE
+.vscode/
+.idea/
+
+# macOS
+.DS_Store
+
+# Generated website projects
+workspaces/*
+!workspaces/.gitkeep
+
+# Logs
+*.log
+
+# Node.js dependencies (future use)
+node_modules/
+
+# Build files
+dist/
+build/

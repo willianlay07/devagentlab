@@ -1,0 +1,9 @@
+langgraph
+langchain-core
+langchain-openai
+pydantic>=2,<3
+pydantic-settings>=2,<3
+python-dotenv
+tiktoken
+pytest
+pytest-asyncio
