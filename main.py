@@ -1,3 +1,7 @@
+import json
+
+from langchain_core.messages import ToolMessage
+
 from pydantic import ValidationError
 
 from app.core.config import get_config
@@ -5,6 +9,9 @@ from app.core.config import get_config
 from app.core.exceptions import (
     DevAgentError,
     ConfigurationError,
+    CodingAgentError,
+    ExecutionLimitExceededError,
+    ExecutionTimeoutError,
 )
 
 from app.managers.task_manager import (
@@ -29,10 +36,13 @@ from app.managers.context_manager import (
 
 from app.agents.planner import TaskPlanner
 
+from app.agents.coding_agent import CodingAgent
+
 
 def main():
 
     state = None
+
     task_manager = None
 
     try:
@@ -53,7 +63,9 @@ def main():
                 "OpenAI API key is not configured."
             )
 
+        # ----------------------------------
         # Initialize managers
+        # ----------------------------------
 
         task_manager = TaskManager(config)
 
@@ -74,7 +86,9 @@ def main():
             "\nEnter your website instruction:\n> "
         )
 
+        # ----------------------------------
         # Step 1: Initialize task
+        # ----------------------------------
 
         state = task_manager.create_task(
             instruction
@@ -82,7 +96,9 @@ def main():
 
         print("\n[INFO] Task initialized.")
 
-        # Step 2: Initialize workspace
+        # ----------------------------------
+        # Step 2: Create workspace
+        # ----------------------------------
 
         workspace = (
             workspace_manager.create_workspace(
@@ -94,21 +110,30 @@ def main():
 
         print("[INFO] Workspace created.")
 
+        # ----------------------------------
         # Step 3: Initialize project tools
+        # ----------------------------------
 
         tool_manager = ToolManager(
             workspace_manager=workspace_manager,
             project_id=state["project_id"],
         )
 
-        # Step 4: Initialize Context Manager
-
         context_manager = ContextManager(
             token_manager=token_manager,
             tool_manager=tool_manager,
         )
 
-        # Step 5: Generate website plan
+        coding_agent = CodingAgent(
+            config=config,
+            context_manager=context_manager,
+            token_manager=token_manager,
+            tool_manager=tool_manager,
+        )
+
+        # ----------------------------------
+        # Step 4: Generate website plan
+        # ----------------------------------
 
         state["status"] = (
             task_manager.update_status(
@@ -119,32 +144,43 @@ def main():
 
         print("[INFO] Generating website plan...")
 
-        result = planner.create_plan(
+        planning_result = planner.create_plan(
             state["instruction"]
         )
 
-        state["plan"] = result["plan"]
+        state["plan"] = planning_result["plan"]
 
         state["total_input_tokens"] += (
-            result["input_tokens"]
+            planning_result["input_tokens"]
         )
 
         state["total_output_tokens"] += (
-            result["output_tokens"]
+            planning_result["output_tokens"]
         )
 
         state["total_tokens"] += (
-            result["total_tokens"]
+            planning_result["total_tokens"]
         )
 
         print("[INFO] Website plan generated.")
 
         print(
-            f"[INFO] Planning estimated input: "
-            f"{result['estimated_input_tokens']}"
+            f"\nProject: "
+            f"{state['plan'].project_name}"
         )
 
-        # Step 6: Update task status
+        print("\nImplementation plan:")
+
+        for step in state["plan"].steps:
+
+            print(
+                f" {step.step_id}. "
+                f"{step.title}"
+            )
+
+        # ----------------------------------
+        # Step 5: Start coding
+        # ----------------------------------
 
         state["status"] = (
             task_manager.update_status(
@@ -153,151 +189,360 @@ def main():
             )
         )
 
-        # Step 7: Prepare coding context
+        print("\n[INFO] Starting coding agent...")
 
-        print("[INFO] Preparing coding context...")
+        # ----------------------------------
+        # Temporary agent execution loop
+        # ----------------------------------
 
-        context = context_manager.prepare_context(
-            state
-        )
+        while state["status"] == "running":
 
-        state["estimated_input_tokens"] = (
-            context["estimated_input_tokens"]
-        )
+            # Check iteration limit.
 
-        state["logs"].append(
-            task_manager.create_log(
-                level="INFO",
-                message="Coding context prepared.",
-            )
-        )
+            if (
+                state["iteration"]
+                >= state["max_iterations"]
+            ):
 
-        # Step 8: Display website plan
+                raise ExecutionLimitExceededError(
+                    "Maximum agent iterations reached."
+                )
 
-        plan = state["plan"]
+            # Check elapsed execution time.
 
-        print("\n" + "=" * 55)
-        print("WEBSITE PLAN")
-        print("=" * 55)
-
-        print(
-            f"Project name: "
-            f"{plan.project_name}"
-        )
-
-        print("\nPages:")
-
-        for page in plan.pages:
-
-            print(f" - {page}")
-
-        print("\nImplementation steps:")
-
-        for step in plan.steps:
-
-            print(
-                f" {step.step_id}. "
-                f"{step.title}"
-            )
-
-        # Step 9: Display prepared messages
-
-        print("\n" + "=" * 55)
-        print("PREPARED CODING CONTEXT")
-        print("=" * 55)
-
-        for index, message in enumerate(
-            context["messages"],
-            start=1,
-        ):
-
-            message_tokens = (
-                token_manager.count_message_tokens(
-                    message
+            elapsed = (
+                task_manager.get_elapsed_seconds(
+                    state["started_at"]
                 )
             )
 
-            print(
-                f"\nMessage {index}: "
-                f"{type(message).__name__}"
-            )
+            if (
+                elapsed
+                >= config.agent_max_execution_seconds
+            ):
+
+                raise ExecutionTimeoutError(
+                    "Maximum execution time reached."
+                )
+
+            state["iteration"] += 1
+
+            print("\n" + "-" * 55)
 
             print(
-                f"Estimated tokens: "
-                f"{message_tokens}"
+                f"[AGENT] Iteration "
+                f"{state['iteration']}/"
+                f"{state['max_iterations']}"
+            )
+
+            # Invoke the Coding Agent.
+
+            result = coding_agent.invoke(state)
+
+            # Record estimated input tokens.
+
+            state["estimated_input_tokens"] = (
+                result["estimated_input_tokens"]
+            )
+
+            # Record actual token usage.
+
+            state["total_input_tokens"] += (
+                result["input_tokens"]
+            )
+
+            state["total_output_tokens"] += (
+                result["output_tokens"]
+            )
+
+            state["total_tokens"] += (
+                result["total_tokens"]
+            )
+
+            # Preserve the original AIMessage.
+
+            state["messages"].append(
+                result["message"]
             )
 
             print(
-                f"Preview: "
-                f"{str(message.content)[:150]}..."
+                f"[TOKENS] Input: "
+                f"{result['input_tokens']}"
             )
 
-        # Step 10: Display tool information
-
-        print("\nAvailable tools:")
-
-        for name in (
-            tool_manager.get_tool_names()
-        ):
-
-            print(f" - {name}")
-
-        tool_tokens = (
-            token_manager.count_tools_tokens(
-                tool_manager.get_tools()
+            print(
+                f"[TOKENS] Output: "
+                f"{result['output_tokens']}"
             )
-        )
 
-        print(
-            f"\nEstimated tool schema tokens: "
-            f"{tool_tokens}"
-        )
+            print(
+                f"[TOKENS] Task total: "
+                f"{state['total_tokens']}"
+            )
 
-        # Step 11: Display token information
+            # Check timeout again after model call.
+
+            if (
+                task_manager.get_elapsed_seconds(
+                    state["started_at"]
+                )
+                >= config.agent_max_execution_seconds
+            ):
+
+                raise ExecutionTimeoutError(
+                    "Maximum execution time reached."
+                )
+
+            # ----------------------------------
+            # Step 6: Execute requested tools
+            # ----------------------------------
+
+            if result["has_tool_calls"]:
+
+                for tool_call in result["tool_calls"]:
+
+                    tool_name = tool_call["name"]
+
+                    arguments = tool_call["args"]
+
+                    tool_call_id = tool_call["id"]
+
+                    if not tool_call_id:
+
+                        raise CodingAgentError(
+                            "Missing tool call ID."
+                        )
+
+                    print(f"\n[TOOL] {tool_name}")
+
+                    if "path" in arguments:
+
+                        print(
+                            f"[FILE] "
+                            f"{arguments['path']}"
+                        )
+
+                    tool_result = (
+                        tool_manager.execute_tool(
+                            name=tool_name,
+                            arguments=arguments,
+                        )
+                    )
+
+                    if tool_result["success"]:
+
+                        print(
+                            "[SUCCESS] "
+                            "Tool executed successfully."
+                        )
+
+                    else:
+
+                        print(
+                            f"[TOOL ERROR] "
+                            f"{tool_result['error']}"
+                        )
+
+                    # Convert result into ToolMessage.
+
+                    tool_message = ToolMessage(
+                        content=json.dumps(
+                            tool_result,
+                            ensure_ascii=False,
+                        ),
+                        tool_call_id=tool_call_id,
+                        name=tool_name,
+                    )
+
+                    state["messages"].append(
+                        tool_message
+                    )
+
+                    state["logs"].append(
+                        task_manager.create_log(
+                            level=(
+                                "TOOL"
+                                if tool_result["success"]
+                                else "WARNING"
+                            ),
+                            message=(
+                                f"Executed tool: "
+                                f"{tool_name}"
+                            ),
+                        )
+                    )
+
+                # Refresh generated file list.
+
+                state["generated_files"] = (
+                    workspace_manager.list_files(
+                        state["project_id"]
+                    )
+                )
+
+                # Continue to next iteration.
+
+                continue
+
+            # ----------------------------------
+            # Step 7: Verify required files
+            # ----------------------------------
+
+            state["generated_files"] = (
+                workspace_manager.list_files(
+                    state["project_id"]
+                )
+            )
+
+            required_files = {
+                filename
+                for step in state["plan"].steps
+                for filename in step.target_files
+            }
+
+            required_files.update(
+                state["plan"].pages
+            )
+
+            required_files.update({
+                "index.html",
+                "assets/css/input.css",
+                "README.md",
+            })
+
+            existing_files = set(
+                state["generated_files"]
+            )
+
+            missing_files = (
+                required_files - existing_files
+            )
+
+            if missing_files:
+
+                raise CodingAgentError(
+                    "Coding agent stopped before "
+                    "creating required files: "
+                    + ", ".join(sorted(missing_files))
+                )
+
+            empty_files = []
+
+            for filename in sorted(required_files):
+
+                path = (
+                    workspace_manager.resolve_file_path(
+                        state["project_id"],
+                        filename,
+                    )
+                )
+
+                if path.stat().st_size == 0:
+
+                    empty_files.append(filename)
+
+            if empty_files:
+
+                raise CodingAgentError(
+                    "Required files are empty: "
+                    + ", ".join(empty_files)
+                )
+
+            # ----------------------------------
+            # Step 8: Finalize task
+            # ----------------------------------
+
+            response = result["message"]
+
+            # Responses API may return content blocks
+            # instead of a plain text string.
+
+            if isinstance(response.content, str):
+
+                final_answer = response.content
+
+            else:
+
+                final_answer = "\n".join(
+                    block.get("text", "")
+                    for block in response.content
+                    if isinstance(block, dict)
+                    and block.get("type") == "text"
+                )
+
+            state["final_answer"] = (
+                final_answer.strip()
+                or "Website source generation completed."
+            )
+
+            state["status"] = (
+                task_manager.update_status(
+                    state["status"],
+                    "completed",
+                )
+            )
+
+        # ----------------------------------
+        # Step 9: Display final result
+        # ----------------------------------
 
         print("\n" + "=" * 55)
-        print("TOKEN INFORMATION")
+        print("WEBSITE GENERATION RESULT")
         print("=" * 55)
 
+        print(f"Task ID: {state['task_id']}")
+
+        print(f"Project ID: {state['project_id']}")
+
+        print(f"Status: {state['status']}")
+
+        print(f"Iterations: {state['iteration']}")
+
         print(
-            f"Actual planning input tokens: "
+            f"\nTotal input tokens: "
             f"{state['total_input_tokens']}"
         )
 
         print(
-            f"Actual planning output tokens: "
+            f"Total output tokens: "
             f"{state['total_output_tokens']}"
         )
 
         print(
-            f"Actual total tokens used: "
+            f"Total tokens: "
             f"{state['total_tokens']}"
         )
 
+        elapsed = (
+            task_manager.get_elapsed_seconds(
+                state["started_at"]
+            )
+        )
+
+        print(f"Execution time: {elapsed}s")
+
+        print("\nGenerated files:")
+
+        for filename in state["generated_files"]:
+
+            print(f" - {filename}")
+
         print(
-            f"\nEstimated coding input tokens: "
-            f"{context['estimated_input_tokens']}"
+            f"\nWorkspace: "
+            f"{state['workspace_path']}"
+        )
+
+        print("\nAgent summary:")
+
+        print(state["final_answer"])
+
+        print(
+            "\n[INFO] Source files generated."
         )
 
         print(
-            f"Maximum input tokens: "
-            f"{context['max_input_tokens']}"
-        )
-
-        print(
-            f"Remaining input budget: "
-            f"{context['remaining_input_tokens']}"
-        )
-
-        print(
-            f"Maximum output tokens: "
-            f"{config.agent_max_output_tokens}"
-        )
-
-        print("\n[INFO] Context validation passed.")
-
-        print(
-            "[INFO] Ready for Coding Agent."
+            "[INFO] Tailwind compilation and "
+            "browser validation are not yet implemented."
         )
 
     except ValidationError as error:
@@ -335,6 +580,25 @@ def main():
             state["error"] = str(error)
 
         print(f"\n[ERROR] {error}")
+
+        if state is not None:
+
+            print(f"Status: {state['status']}")
+
+            print(
+                f"Iterations: "
+                f"{state['iteration']}"
+            )
+
+            print(
+                f"Total tokens recorded: "
+                f"{state['total_tokens']}"
+            )
+
+            print(
+                f"Workspace: "
+                f"{state['workspace_path']}"
+            )
 
 
 if __name__ == "__main__":

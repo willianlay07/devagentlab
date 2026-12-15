@@ -56,3 +56,7 @@ class ExecutionLimitExceededError(DevAgentError):
 class ExecutionTimeoutError(DevAgentError):
     """Maximum execution time exceeded."""
     pass
+
+class CodingAgentError(DevAgentError):
+    """Coding agent invocation or response failed."""
+    pass
