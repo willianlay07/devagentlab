@@ -1,5 +1,3 @@
-from pprint import pprint
-
 from pydantic import ValidationError
 
 from app.core.config import get_config
@@ -9,10 +7,24 @@ from app.core.exceptions import (
     ConfigurationError,
 )
 
-from app.managers.task_manager import TaskManager
+from app.managers.task_manager import (
+    TaskManager,
+)
 
 from app.managers.workspace_manager import (
     WorkspaceManager,
+)
+
+from app.managers.tool_manager import (
+    ToolManager,
+)
+
+from app.managers.token_manager import (
+    TokenManager,
+)
+
+from app.managers.context_manager import (
+    ContextManager,
 )
 
 from app.agents.planner import TaskPlanner
@@ -41,11 +53,15 @@ def main():
                 "OpenAI API key is not configured."
             )
 
+        # Initialize managers
+
         task_manager = TaskManager(config)
 
         workspace_manager = WorkspaceManager(
             config
         )
+
+        token_manager = TokenManager(config)
 
         planner = TaskPlanner(config)
 
@@ -66,7 +82,7 @@ def main():
 
         print("\n[INFO] Task initialized.")
 
-        # Step 2: Create workspace
+        # Step 2: Initialize workspace
 
         workspace = (
             workspace_manager.create_workspace(
@@ -78,7 +94,21 @@ def main():
 
         print("[INFO] Workspace created.")
 
-        # Step 3: Change status to planning
+        # Step 3: Initialize project tools
+
+        tool_manager = ToolManager(
+            workspace_manager=workspace_manager,
+            project_id=state["project_id"],
+        )
+
+        # Step 4: Initialize Context Manager
+
+        context_manager = ContextManager(
+            token_manager=token_manager,
+            tool_manager=tool_manager,
+        )
+
+        # Step 5: Generate website plan
 
         state["status"] = (
             task_manager.update_status(
@@ -87,26 +117,13 @@ def main():
             )
         )
 
-        state["logs"].append(
-            task_manager.create_log(
-                level="INFO",
-                message="Website planning started.",
-            )
-        )
-
         print("[INFO] Generating website plan...")
-
-        # Step 4: Invoke Task Planner
 
         result = planner.create_plan(
             state["instruction"]
         )
 
-        # Step 5: Store plan in state
-
         state["plan"] = result["plan"]
-
-        # Step 6: Record token usage
 
         state["total_input_tokens"] += (
             result["input_tokens"]
@@ -120,16 +137,14 @@ def main():
             result["total_tokens"]
         )
 
-        state["logs"].append(
-            task_manager.create_log(
-                level="INFO",
-                message=(
-                    "Website plan generated successfully."
-                ),
-            )
+        print("[INFO] Website plan generated.")
+
+        print(
+            f"[INFO] Planning estimated input: "
+            f"{result['estimated_input_tokens']}"
         )
 
-        # Step 7: Ready for coding
+        # Step 6: Update task status
 
         state["status"] = (
             task_manager.update_status(
@@ -138,106 +153,152 @@ def main():
             )
         )
 
+        # Step 7: Prepare coding context
+
+        print("[INFO] Preparing coding context...")
+
+        context = context_manager.prepare_context(
+            state
+        )
+
+        state["estimated_input_tokens"] = (
+            context["estimated_input_tokens"]
+        )
+
+        state["logs"].append(
+            task_manager.create_log(
+                level="INFO",
+                message="Coding context prepared.",
+            )
+        )
+
+        # Step 8: Display website plan
+
         plan = state["plan"]
 
         print("\n" + "=" * 55)
-        print("WEBSITE IMPLEMENTATION PLAN")
+        print("WEBSITE PLAN")
         print("=" * 55)
 
         print(
-            f"\nProject Name: "
+            f"Project name: "
             f"{plan.project_name}"
         )
 
-        print(
-            f"Description: "
-            f"{plan.description}"
-        )
-
-        print("\nWebsite Pages:")
+        print("\nPages:")
 
         for page in plan.pages:
 
             print(f" - {page}")
 
-        print("\nDesign Requirements:")
-
-        for requirement in (
-            plan.design_requirements
-        ):
-
-            print(f" - {requirement}")
-
-        print("\nImplementation Steps:")
+        print("\nImplementation steps:")
 
         for step in plan.steps:
 
             print(
-                f"\nStep {step.step_id}: "
+                f" {step.step_id}. "
                 f"{step.title}"
             )
 
-            print(
-                f"Description: "
-                f"{step.description}"
-            )
-
-            print("Target Files:")
-
-            for filename in step.target_files:
-
-                print(f" - {filename}")
-
-            print(f"Status: {step.status}")
+        # Step 9: Display prepared messages
 
         print("\n" + "=" * 55)
-        print("EXECUTION INFORMATION")
+        print("PREPARED CODING CONTEXT")
         print("=" * 55)
 
-        print(f"Task ID: {state['task_id']}")
+        for index, message in enumerate(
+            context["messages"],
+            start=1,
+        ):
 
-        print(
-            f"Project ID: "
-            f"{state['project_id']}"
+            message_tokens = (
+                token_manager.count_message_tokens(
+                    message
+                )
+            )
+
+            print(
+                f"\nMessage {index}: "
+                f"{type(message).__name__}"
+            )
+
+            print(
+                f"Estimated tokens: "
+                f"{message_tokens}"
+            )
+
+            print(
+                f"Preview: "
+                f"{str(message.content)[:150]}..."
+            )
+
+        # Step 10: Display tool information
+
+        print("\nAvailable tools:")
+
+        for name in (
+            tool_manager.get_tool_names()
+        ):
+
+            print(f" - {name}")
+
+        tool_tokens = (
+            token_manager.count_tools_tokens(
+                tool_manager.get_tools()
+            )
         )
 
-        print(f"Status: {state['status']}")
+        print(
+            f"\nEstimated tool schema tokens: "
+            f"{tool_tokens}"
+        )
+
+        # Step 11: Display token information
+
+        print("\n" + "=" * 55)
+        print("TOKEN INFORMATION")
+        print("=" * 55)
 
         print(
-            f"Input tokens: "
+            f"Actual planning input tokens: "
             f"{state['total_input_tokens']}"
         )
 
         print(
-            f"Output tokens: "
+            f"Actual planning output tokens: "
             f"{state['total_output_tokens']}"
         )
 
         print(
-            f"Total tokens: "
+            f"Actual total tokens used: "
             f"{state['total_tokens']}"
         )
 
-        elapsed = (
-            task_manager.get_elapsed_seconds(
-                state["started_at"]
-            )
+        print(
+            f"\nEstimated coding input tokens: "
+            f"{context['estimated_input_tokens']}"
         )
-
-        print(f"Elapsed time: {elapsed}s")
 
         print(
-            f"Workspace: "
-            f"{state['workspace_path']}"
+            f"Maximum input tokens: "
+            f"{context['max_input_tokens']}"
         )
 
-        print("\nExecution Logs:")
+        print(
+            f"Remaining input budget: "
+            f"{context['remaining_input_tokens']}"
+        )
 
-        pprint(state["logs"])
+        print(
+            f"Maximum output tokens: "
+            f"{config.agent_max_output_tokens}"
+        )
 
-        print("\n[INFO] Website planning completed.")
+        print("\n[INFO] Context validation passed.")
 
-        print("[INFO] Ready for Coding Agent.")
+        print(
+            "[INFO] Ready for Coding Agent."
+        )
 
     except ValidationError as error:
 

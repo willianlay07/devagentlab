@@ -18,6 +18,10 @@ from app.prompts.planner_prompt import (
     PLANNER_SYSTEM_PROMPT,
 )
 
+from app.managers.token_manager import (
+    TokenManager,
+)
+
 
 class TaskPlanner:
 
@@ -38,6 +42,10 @@ class TaskPlanner:
     ):
 
         self.config = config
+
+        self.token_manager = TokenManager(
+            config
+        )
 
         self.model = (
             model
@@ -270,6 +278,15 @@ class TaskPlanner:
             instruction
         )
 
+        estimated_input_tokens = (
+            self.token_manager.validate(
+                messages=messages,
+                extra_schema=(
+                    WebsitePlan.model_json_schema()
+                ),
+            )
+        )
+
         try:
 
             response = (
@@ -286,28 +303,8 @@ class TaskPlanner:
 
         raw_message = response.get("raw")
 
-        usage = (
-            getattr(
-                raw_message,
-                "usage_metadata",
-                None,
-            )
-            or {}
-        )
-
-        input_tokens = usage.get(
-            "input_tokens",
-            0,
-        )
-
-        output_tokens = usage.get(
-            "output_tokens",
-            0,
-        )
-
-        total_tokens = usage.get(
-            "total_tokens",
-            input_tokens + output_tokens,
+        usage = self.token_manager.get_usage(
+            raw_message
         )
 
         plan = response.get("parsed")
@@ -329,7 +326,20 @@ class TaskPlanner:
 
         return {
             "plan": plan,
-            "input_tokens": input_tokens,
-            "output_tokens": output_tokens,
-            "total_tokens": total_tokens,
+
+            "estimated_input_tokens": (
+                estimated_input_tokens
+            ),
+
+            "input_tokens": (
+                usage["input_tokens"]
+            ),
+
+            "output_tokens": (
+                usage["output_tokens"]
+            ),
+
+            "total_tokens": (
+                usage["total_tokens"]
+            ),
         }
