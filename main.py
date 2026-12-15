@@ -15,10 +15,13 @@ from app.managers.workspace_manager import (
     WorkspaceManager,
 )
 
-from app.managers.tool_manager import ToolManager
+from app.agents.planner import TaskPlanner
 
 
 def main():
+
+    state = None
+    task_manager = None
 
     try:
 
@@ -44,6 +47,8 @@ def main():
             config
         )
 
+        planner = TaskPlanner(config)
+
         print("=" * 55)
         print(f"{config.app_name} v{config.app_version}")
         print("Autonomous AI Website Coding Agent")
@@ -59,6 +64,8 @@ def main():
             instruction
         )
 
+        print("\n[INFO] Task initialized.")
+
         # Step 2: Create workspace
 
         workspace = (
@@ -69,6 +76,10 @@ def main():
 
         state["workspace_path"] = str(workspace)
 
+        print("[INFO] Workspace created.")
+
+        # Step 3: Change status to planning
+
         state["status"] = (
             task_manager.update_status(
                 state["status"],
@@ -76,128 +87,161 @@ def main():
             )
         )
 
-        # Step 3: Initialize Tool Manager
-
-        tool_manager = ToolManager(
-            workspace_manager=workspace_manager,
-            project_id=state["project_id"],
-        )
-
-        print("\nAvailable tools:")
-
-        pprint(
-            tool_manager.get_tool_names()
-        )
-
-        # Step 4: Create file
-
-        html_content = """<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport"
-          content="width=device-width, initial-scale=1.0">
-    <title>DevAgent Lab</title>
-</head>
-<body>
-    <h1>Hello from DevAgent Lab</h1>
-</body>
-</html>
-"""
-
-        result = tool_manager.execute_tool(
-            name="create_file",
-            arguments={
-                "path": "index.html",
-                "content": html_content,
-            },
-        )
-
-        print("\nCreate file result:")
-
-        pprint(result)
-
-        # Step 5: Read file
-
-        result = tool_manager.execute_tool(
-            name="read_file",
-            arguments={
-                "path": "index.html",
-            },
-        )
-
-        print("\nRead file result:")
-
-        pprint(result)
-
-        # Step 6: Update file
-
-        updated_content = html_content.replace(
-            "Hello from DevAgent Lab",
-            "Welcome to my personal website",
-        )
-
-        result = tool_manager.execute_tool(
-            name="update_file",
-            arguments={
-                "path": "index.html",
-                "content": updated_content,
-            },
-        )
-
-        print("\nUpdate file result:")
-
-        pprint(result)
-
-        # Step 7: List files
-
-        result = tool_manager.execute_tool(
-            name="list_files",
-            arguments={},
-        )
-
-        print("\nList files result:")
-
-        pprint(result)
-
-        if result["success"]:
-
-            state["generated_files"] = (
-                result["result"]
+        state["logs"].append(
+            task_manager.create_log(
+                level="INFO",
+                message="Website planning started.",
             )
-
-        # Step 8: Test blocked file access
-
-        result = tool_manager.execute_tool(
-            name="read_file",
-            arguments={
-                "path": "../../.env",
-            },
         )
 
-        print("\nSecurity validation result:")
+        print("[INFO] Generating website plan...")
 
-        pprint(result)
+        # Step 4: Invoke Task Planner
+
+        result = planner.create_plan(
+            state["instruction"]
+        )
+
+        # Step 5: Store plan in state
+
+        state["plan"] = result["plan"]
+
+        # Step 6: Record token usage
+
+        state["total_input_tokens"] += (
+            result["input_tokens"]
+        )
+
+        state["total_output_tokens"] += (
+            result["output_tokens"]
+        )
+
+        state["total_tokens"] += (
+            result["total_tokens"]
+        )
+
+        state["logs"].append(
+            task_manager.create_log(
+                level="INFO",
+                message=(
+                    "Website plan generated successfully."
+                ),
+            )
+        )
+
+        # Step 7: Ready for coding
+
+        state["status"] = (
+            task_manager.update_status(
+                state["status"],
+                "running",
+            )
+        )
+
+        plan = state["plan"]
 
         print("\n" + "=" * 55)
+        print("WEBSITE IMPLEMENTATION PLAN")
+        print("=" * 55)
+
+        print(
+            f"\nProject Name: "
+            f"{plan.project_name}"
+        )
+
+        print(
+            f"Description: "
+            f"{plan.description}"
+        )
+
+        print("\nWebsite Pages:")
+
+        for page in plan.pages:
+
+            print(f" - {page}")
+
+        print("\nDesign Requirements:")
+
+        for requirement in (
+            plan.design_requirements
+        ):
+
+            print(f" - {requirement}")
+
+        print("\nImplementation Steps:")
+
+        for step in plan.steps:
+
+            print(
+                f"\nStep {step.step_id}: "
+                f"{step.title}"
+            )
+
+            print(
+                f"Description: "
+                f"{step.description}"
+            )
+
+            print("Target Files:")
+
+            for filename in step.target_files:
+
+                print(f" - {filename}")
+
+            print(f"Status: {step.status}")
+
+        print("\n" + "=" * 55)
+        print("EXECUTION INFORMATION")
+        print("=" * 55)
 
         print(f"Task ID: {state['task_id']}")
 
-        print(f"Project ID: {state['project_id']}")
+        print(
+            f"Project ID: "
+            f"{state['project_id']}"
+        )
 
         print(f"Status: {state['status']}")
 
-        print(f"Workspace: {state['workspace_path']}")
+        print(
+            f"Input tokens: "
+            f"{state['total_input_tokens']}"
+        )
 
-        print(f"Files: {state['generated_files']}")
+        print(
+            f"Output tokens: "
+            f"{state['total_output_tokens']}"
+        )
 
-        print("=" * 55)
+        print(
+            f"Total tokens: "
+            f"{state['total_tokens']}"
+        )
 
-        print("Tool Manager demonstration finished.")
+        elapsed = (
+            task_manager.get_elapsed_seconds(
+                state["started_at"]
+            )
+        )
+
+        print(f"Elapsed time: {elapsed}s")
+
+        print(
+            f"Workspace: "
+            f"{state['workspace_path']}"
+        )
+
+        print("\nExecution Logs:")
+
+        pprint(state["logs"])
+
+        print("\n[INFO] Website planning completed.")
+
+        print("[INFO] Ready for Coding Agent.")
 
     except ValidationError as error:
 
-        print("Invalid configuration.")
+        print("Invalid configuration or data.")
 
         for item in error.errors(
             include_input=False
@@ -209,6 +253,25 @@ def main():
             )
 
     except DevAgentError as error:
+
+        if (
+            state is not None
+            and task_manager is not None
+            and state["status"] in {
+                "pending",
+                "planning",
+                "running",
+            }
+        ):
+
+            state["status"] = (
+                task_manager.update_status(
+                    state["status"],
+                    "failed",
+                )
+            )
+
+            state["error"] = str(error)
 
         print(f"\n[ERROR] {error}")
 
