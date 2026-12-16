@@ -160,6 +160,35 @@ class AgentConfig(BaseSettings):
         "reports/evaluation"
     )
 
+    # Automatic correction configuration
+    correction_max_attempts: int = Field(
+        default=3,
+        ge=1,
+        le=5,
+    )
+
+    correction_max_iterations: int = Field(
+        default=8,
+        ge=1,
+        le=30,
+    )
+
+    correction_max_execution_seconds: int = Field(
+        default=300,
+        gt=0,
+        le=900,
+    )
+
+    correction_max_context_issues: int = Field(
+        default=20,
+        ge=1,
+        le=100,
+    )
+
+    correction_artifact_root: Path = Path(
+        "reports/correction"
+    )
+
     @property
     def workspace_path(self) -> Path:
 
@@ -204,6 +233,15 @@ class AgentConfig(BaseSettings):
 
         if not path.is_absolute():
 
+            path = PROJECT_ROOT / path
+
+        return path.resolve()
+
+    @property
+    def correction_artifact_path(self) -> Path:
+        path = self.correction_artifact_root
+
+        if not path.is_absolute():
             path = PROJECT_ROOT / path
 
         return path.resolve()

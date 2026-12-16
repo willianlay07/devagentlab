@@ -77,3 +77,12 @@ class BrowserValidationError(DevAgentError):
 class WebsiteEvaluationError(DevAgentError):
     """Website evaluation could not be completed."""
     pass
+
+class CorrectionError(DevAgentError):
+    """Website correction could not be completed."""
+    pass
+
+
+class CorrectionTimeoutError(CorrectionError):
+    """Website correction exceeded its time budget."""
+    pass

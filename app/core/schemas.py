@@ -392,3 +392,100 @@ class WebsiteEvaluationResult(BaseModel):
     report_path: str = ""
 
     error: str = ""
+
+# -----------------------------------------
+# Automatic Correction Schemas
+# -----------------------------------------
+
+class CorrectionAttempt(BaseModel):
+
+    attempt_number: int = Field(
+        ge=1,
+    )
+
+    status: Literal[
+        "passed",
+        "needs_correction",
+        "failed",
+        "no_progress",
+    ] = "failed"
+
+    score_before: float = 0
+
+    score_after: float | None = None
+
+    errors_before: int = 0
+
+    errors_after: int | None = None
+
+    iterations: int = 0
+
+    input_tokens: int = 0
+
+    output_tokens: int = 0
+
+    total_tokens: int = 0
+
+    changed_files: list[str] = Field(
+        default_factory=list
+    )
+
+    source_changed: bool = False
+
+    agent_summary: str = ""
+
+    execution_seconds: float = Field(
+        default=0,
+        ge=0,
+    )
+
+    evaluation_result: WebsiteEvaluationResult | None = None
+
+    error: str = ""
+
+
+class CorrectionResult(BaseModel):
+
+    project_id: str
+
+    success: bool = False
+
+    status: Literal[
+        "already_passed",
+        "corrected",
+        "max_attempts_reached",
+        "no_progress",
+        "timeout",
+        "failed",
+    ] = "failed"
+
+    initial_score: float = 0
+
+    final_score: float = 0
+
+    attempts_used: int = 0
+
+    total_iterations: int = 0
+
+    total_input_tokens: int = 0
+
+    total_output_tokens: int = 0
+
+    total_tokens: int = 0
+
+    initial_evaluation: WebsiteEvaluationResult | None = None
+
+    final_evaluation: WebsiteEvaluationResult | None = None
+
+    attempts: list[CorrectionAttempt] = Field(
+        default_factory=list
+    )
+
+    execution_seconds: float = Field(
+        default=0,
+        ge=0,
+    )
+
+    report_path: str = ""
+
+    error: str = ""
