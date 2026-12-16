@@ -40,7 +40,7 @@ class AgentConfig(BaseSettings):
     )
 
     agent_max_input_tokens: int = Field(
-        default=24000,
+        default=64000,
         gt=0,
     )
 
