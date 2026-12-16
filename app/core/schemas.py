@@ -138,3 +138,27 @@ class AgentState(InputState, OutputState):
     max_iterations: int
 
     started_at: float
+
+# -----------------------------------------
+# Build Execution Result
+# -----------------------------------------
+class ExecutionResult(BaseModel):
+
+    operation: str
+
+    success: bool
+
+    exit_code: int | None = None
+
+    stdout: str = ""
+
+    stderr: str = ""
+
+    execution_seconds: float = Field(
+        default=0,
+        ge=0,
+    )
+
+    timed_out: bool = False
+
+    error: str = ""

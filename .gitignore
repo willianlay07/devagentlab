@@ -40,3 +40,5 @@ build/
 # Generated evaluation reports
 reports/*
 !reports/.gitkeep
+
+node_modules/

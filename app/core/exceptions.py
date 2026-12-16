@@ -60,3 +60,12 @@ class ExecutionTimeoutError(DevAgentError):
 class CodingAgentError(DevAgentError):
     """Coding agent invocation or response failed."""
     pass
+
+class BuildEnvironmentError(DevAgentError):
+    """Required build environment is unavailable."""
+    pass
+
+
+class BuildExecutionError(DevAgentError):
+    """Approved build operation could not execute."""
+    pass

@@ -67,6 +67,22 @@ class AgentConfig(BaseSettings):
         gt=0,
     )
 
+    # Build environment configuration
+    build_environment_root: Path = Path(
+        "build_environment"
+    )
+    build_max_execution_seconds: int = Field(
+        default=30,
+        gt=0,
+        le=300,
+    )
+    build_max_output_chars: int = Field(
+        default=20000,
+        gt=0,
+        le=1000000,
+    )
+
+
     @property
     def workspace_path(self) -> Path:
 
@@ -75,6 +91,23 @@ class AgentConfig(BaseSettings):
             path = PROJECT_ROOT / path
 
         return path.resolve()
+
+    @property
+    def build_environment_path(self) -> Path:
+        path = self.build_environment_root
+
+        if not path.is_absolute():
+            path = PROJECT_ROOT / path
+        return path.resolve()
+
+    @property
+    def tailwind_cli_path(self) -> Path:
+        return (
+            self.build_environment_path
+            / "node_modules"
+            / ".bin"
+            / "tailwindcss"
+        )
 
 
 @lru_cache(maxsize=1)
