@@ -143,6 +143,22 @@ class AgentConfig(BaseSettings):
         "reports/browser"
     )
 
+    # Website evaluation configuration
+    evaluation_pass_score: int = Field(
+        default=90,
+        ge=0,
+        le=100,
+    )
+
+    evaluation_max_issues: int = Field(
+        default=100,
+        ge=1,
+        le=500,
+    )
+
+    evaluation_artifact_root: Path = Path(
+        "reports/evaluation"
+    )
 
     @property
     def workspace_path(self) -> Path:
@@ -174,6 +190,17 @@ class AgentConfig(BaseSettings):
     def browser_artifact_path(self) -> Path:
 
         path = self.browser_artifact_root
+
+        if not path.is_absolute():
+
+            path = PROJECT_ROOT / path
+
+        return path.resolve()
+
+    @property
+    def evaluation_artifact_path(self) -> Path:
+
+        path = self.evaluation_artifact_root
 
         if not path.is_absolute():
 

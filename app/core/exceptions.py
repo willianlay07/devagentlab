@@ -73,3 +73,7 @@ class BuildExecutionError(DevAgentError):
 class BrowserValidationError(DevAgentError):
     """Browser validation could not be completed."""
     pass
+
+class WebsiteEvaluationError(DevAgentError):
+    """Website evaluation could not be completed."""
+    pass

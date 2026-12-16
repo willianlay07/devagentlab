@@ -272,3 +272,123 @@ class BrowserValidationResult(BaseModel):
     )
 
     error: str = ""
+
+# -----------------------------------------
+# Website Evaluation Schemas
+# -----------------------------------------
+
+class EvaluationIssue(BaseModel):
+
+    category: Literal[
+        "source",
+        "build",
+        "browser",
+        "layout",
+        "navigation",
+        "security",
+        "environment",
+    ]
+
+    severity: Literal[
+        "error",
+        "warning",
+    ] = "error"
+
+    priority: Literal[
+        "critical",
+        "high",
+        "medium",
+        "low",
+    ] = "medium"
+
+    message: str
+
+    page: str = ""
+
+    viewport: str = ""
+
+    target_file: str = ""
+
+    suggestion: str = ""
+
+    correctable: bool = True
+
+
+class EvaluationCheck(BaseModel):
+
+    name: str
+
+    passed: bool
+
+    score: float = Field(
+        default=0,
+        ge=0,
+    )
+
+    max_score: int = Field(
+        gt=0,
+    )
+
+    mandatory: bool = True
+
+    skipped: bool = False
+
+    details: str = ""
+
+
+class WebsiteEvaluationResult(BaseModel):
+
+    project_id: str
+
+    passed: bool = False
+
+    score: float = Field(
+        default=0,
+        ge=0,
+        le=100,
+    )
+
+    pass_score: int = Field(
+        default=90,
+        ge=0,
+        le=100,
+    )
+
+    status: Literal[
+        "passed",
+        "needs_correction",
+        "failed",
+    ] = "failed"
+
+    requires_correction: bool = False
+
+    total_errors: int = 0
+
+    total_warnings: int = 0
+
+    dropped_issue_count: int = 0
+
+    checks: list[EvaluationCheck] = Field(
+        default_factory=list
+    )
+
+    issues: list[EvaluationIssue] = Field(
+        default_factory=list
+    )
+
+    generated_files: list[str] = Field(
+        default_factory=list
+    )
+
+    build_result: ExecutionResult | None = None
+
+    browser_result: BrowserValidationResult | None = None
+
+    execution_seconds: float = Field(
+        default=0,
+        ge=0,
+    )
+
+    report_path: str = ""
+
+    error: str = ""
