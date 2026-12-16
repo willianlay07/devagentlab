@@ -36,3 +36,7 @@ node_modules/
 # Build files
 dist/
 build/
+
+# Generated evaluation reports
+reports/*
+!reports/.gitkeep
