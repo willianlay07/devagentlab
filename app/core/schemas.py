@@ -162,3 +162,12 @@ class ExecutionResult(BaseModel):
     timed_out: bool = False
 
     error: str = ""
+
+    # Build output information
+
+    output_file: str = ""
+
+    output_size_bytes: int = Field(
+        default=0,
+        ge=0,
+    )

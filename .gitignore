@@ -42,3 +42,6 @@ reports/*
 !reports/.gitkeep
 
 node_modules/
+
+# Temporary website build directories
+build_environment/build_tmp_*/
