@@ -489,3 +489,74 @@ class CorrectionResult(BaseModel):
     report_path: str = ""
 
     error: str = ""
+
+# -----------------------------------------
+# Website Modification Schema
+# -----------------------------------------
+
+class ModificationResult(BaseModel):
+
+    project_id: str
+
+    instruction: str
+
+    success: bool = False
+
+    status: Literal[
+        "modified",
+        "modified_and_corrected",
+        "no_changes",
+        "timeout",
+        "failed",
+    ] = "failed"
+
+    iterations: int = 0
+
+    input_tokens: int = 0
+
+    output_tokens: int = 0
+
+    total_tokens: int = 0
+
+    correction_input_tokens: int = 0
+
+    correction_output_tokens: int = 0
+
+    correction_total_tokens: int = 0
+
+    combined_total_tokens: int = 0
+
+    changed_files: list[str] = Field(
+        default_factory=list
+    )
+
+    attempted_changed_files: list[str] = Field(
+        default_factory=list
+    )
+
+    generated_files: list[str] = Field(
+        default_factory=list
+    )
+
+    source_changed: bool = False
+
+    rolled_back: bool = False
+
+    rollback_error: str = ""
+
+    agent_summary: str = ""
+
+    initial_evaluation: WebsiteEvaluationResult | None = None
+
+    final_evaluation: WebsiteEvaluationResult | None = None
+
+    correction_result: CorrectionResult | None = None
+
+    execution_seconds: float = Field(
+        default=0,
+        ge=0,
+    )
+
+    report_path: str = ""
+
+    error: str = ""

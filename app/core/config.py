@@ -189,6 +189,26 @@ class AgentConfig(BaseSettings):
         "reports/correction"
     )
 
+    # Website modification configuration
+
+    modification_max_iterations: int = Field(
+        default=10,
+        ge=1,
+        le=30,
+    )
+
+    modification_max_execution_seconds: int = Field(
+        default=300,
+        gt=0,
+        le=900,
+    )
+
+    modification_auto_correction: bool = True
+
+    modification_artifact_root: Path = Path(
+        "reports/modification"
+    )
+
     @property
     def workspace_path(self) -> Path:
 
@@ -246,6 +266,15 @@ class AgentConfig(BaseSettings):
 
         return path.resolve()
 
+    @property
+    def modification_artifact_path(self) -> Path:
+
+        path = self.modification_artifact_root
+
+        if not path.is_absolute():
+            path = PROJECT_ROOT / path
+
+        return path.resolve()
 
 @lru_cache(maxsize=1)
 def get_config() -> AgentConfig:

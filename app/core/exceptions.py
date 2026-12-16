@@ -86,3 +86,12 @@ class CorrectionError(DevAgentError):
 class CorrectionTimeoutError(CorrectionError):
     """Website correction exceeded its time budget."""
     pass
+
+class ModificationError(DevAgentError):
+    """Website modification could not be completed."""
+    pass
+
+
+class ModificationTimeoutError(ModificationError):
+    """Website modification exceeded its time budget."""
+    pass
