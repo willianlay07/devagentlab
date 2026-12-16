@@ -82,6 +82,67 @@ class AgentConfig(BaseSettings):
         le=1000000,
     )
 
+    # Browser validation configuration
+    browser_headless: bool = True
+
+    browser_navigation_timeout_ms: int = Field(
+        default=15000,
+        gt=0,
+        le=60000,
+    )
+
+    browser_screenshot_timeout_ms: int = Field(
+        default=10000,
+        gt=0,
+        le=60000,
+    )
+
+    browser_settle_time_ms: int = Field(
+        default=500,
+        ge=0,
+        le=5000,
+    )
+
+    browser_desktop_width: int = Field(
+        default=1440,
+        ge=320,
+        le=3840,
+    )
+
+    browser_desktop_height: int = Field(
+        default=900,
+        ge=320,
+        le=2160,
+    )
+
+    browser_mobile_width: int = Field(
+        default=390,
+        ge=320,
+        le=768,
+    )
+
+    browser_mobile_height: int = Field(
+        default=844,
+        ge=320,
+        le=1920,
+    )
+
+    browser_max_pages: int = Field(
+        default=5,
+        ge=1,
+        le=5,
+    )
+
+    browser_max_issues_per_page: int = Field(
+        default=50,
+        ge=1,
+        le=200,
+    )
+
+    browser_artifact_root: Path = Path(
+        "reports/browser"
+    )
+
 
     @property
     def workspace_path(self) -> Path:
@@ -108,6 +169,17 @@ class AgentConfig(BaseSettings):
             / ".bin"
             / "tailwindcss"
         )
+
+    @property
+    def browser_artifact_path(self) -> Path:
+
+        path = self.browser_artifact_root
+
+        if not path.is_absolute():
+
+            path = PROJECT_ROOT / path
+
+        return path.resolve()
 
 
 @lru_cache(maxsize=1)

@@ -69,3 +69,7 @@ class BuildEnvironmentError(DevAgentError):
 class BuildExecutionError(DevAgentError):
     """Approved build operation could not execute."""
     pass
+
+class BrowserValidationError(DevAgentError):
+    """Browser validation could not be completed."""
+    pass

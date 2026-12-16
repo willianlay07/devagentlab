@@ -171,3 +171,104 @@ class ExecutionResult(BaseModel):
         default=0,
         ge=0,
     )
+
+# -----------------------------------------
+# Browser Validation Schemas
+# -----------------------------------------
+
+class BrowserIssue(BaseModel):
+
+    category: Literal[
+        "navigation",
+        "console",
+        "javascript",
+        "network",
+        "broken_link",
+        "layout",
+        "stylesheet",
+        "security",
+        "screenshot",
+        "browser",
+    ]
+
+    severity: Literal[
+        "error",
+        "warning",
+    ] = "error"
+
+    message: str
+
+    url: str = ""
+
+
+class BrowserPageResult(BaseModel):
+
+    page: str
+
+    viewport: Literal[
+        "desktop",
+        "mobile",
+    ]
+
+    width: int
+
+    height: int
+
+    success: bool = False
+
+    status_code: int | None = None
+
+    title: str = ""
+
+    screenshot_path: str = ""
+
+    document_width: int = 0
+
+    viewport_width: int = 0
+
+    horizontal_overflow: bool = False
+
+    stylesheet_loaded: bool = False
+
+    issues: list[BrowserIssue] = Field(
+        default_factory=list
+    )
+
+    dropped_issue_count: int = 0
+
+    execution_seconds: float = Field(
+        default=0,
+        ge=0,
+    )
+
+
+class BrowserValidationResult(BaseModel):
+
+    project_id: str
+
+    success: bool = False
+
+    total_pages: int = 0
+
+    total_checks: int = 0
+
+    passed_checks: int = 0
+
+    failed_checks: int = 0
+
+    total_errors: int = 0
+
+    total_warnings: int = 0
+
+    page_results: list[BrowserPageResult] = Field(
+        default_factory=list
+    )
+
+    artifact_directory: str = ""
+
+    execution_seconds: float = Field(
+        default=0,
+        ge=0,
+    )
+
+    error: str = ""

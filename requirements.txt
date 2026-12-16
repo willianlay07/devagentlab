@@ -7,3 +7,4 @@ python-dotenv
 tiktoken
 pytest
 pytest-asyncio
+playwright>=1.51,<2.0
