@@ -291,6 +291,11 @@ class UsageManager:
                 "be negative."
             )
 
+        if session.budget_exceeded:
+            raise UsageBudgetExceededError(
+                "Task budget has already been exceeded."
+            )
+
         # Unknown previous usage prevents reliable
         # enforcement of a cumulative budget.
 
@@ -312,6 +317,8 @@ class UsageManager:
         )
 
         if projected_tokens > session.max_task_tokens:
+
+            session.budget_exceeded = True
 
             raise UsageBudgetExceededError(
 
@@ -353,6 +360,8 @@ class UsageManager:
                 total_projected_cost
                 > session.max_task_cost_usd
             ):
+
+                session.budget_exceeded = True
 
                 raise UsageBudgetExceededError(
 
@@ -664,11 +673,9 @@ class UsageManager:
         )
 
         session.budget_exceeded = (
-
-            token_limit_exceeded
-
+            session.budget_exceeded
+            or token_limit_exceeded
             or cost_limit_exceeded
-
         )
 
     # -----------------------------------------
@@ -682,6 +689,7 @@ class UsageManager:
         estimated_input_tokens: int,
         reserved_output_tokens: int,
         callback: Callable[[], dict[str, Any]],
+        require_known_usage: bool = False,
     ) -> dict[str, Any]:
 
         if stage not in self.MODEL_STAGES:
@@ -793,6 +801,13 @@ class UsageManager:
             raise UsageBudgetExceededError(
                 "Actual model usage exceeded "
                 "the cumulative task budget."
+            )
+
+        if require_known_usage and not usage_known:
+
+            raise UsageError(
+                "Model usage is unknown. "
+                "Cannot verify the task budget."
             )
 
         return response

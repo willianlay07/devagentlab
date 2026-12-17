@@ -1,5 +1,5 @@
 from operator import add
-from typing import Annotated, Literal, TypedDict
+from typing import Annotated, Literal, NotRequired, TypedDict
 
 from langchain_core.messages import AnyMessage
 from langgraph.graph.message import add_messages
@@ -83,62 +83,7 @@ class ExecutionLog(TypedDict):
 
     message: str
 
-# -----------------------------------------
-# Graph Input State
-# -----------------------------------------
-class InputState(TypedDict):
-    instruction: str
 
-
-# -----------------------------------------
-# Graph Output State
-# -----------------------------------------
-class OutputState(TypedDict):
-    task_id: str
-
-    project_id: str
-
-    status: TaskStatus
-
-    workspace_path: str
-
-    generated_files: list[str]
-
-    iteration: int
-
-    total_input_tokens: Annotated[int, add]
-
-    total_output_tokens: Annotated[int, add]
-
-    total_tokens: Annotated[int, add]
-
-    final_answer: str
-
-    error: str
-
-
-# -----------------------------------------
-# Internal Agent State
-# -----------------------------------------
-class AgentState(InputState, OutputState):
-
-    plan: WebsitePlan | None
-
-    messages: Annotated[
-        list[AnyMessage],
-        add_messages,
-    ]
-
-    logs: Annotated[
-        list[ExecutionLog],
-        add,
-    ]
-
-    estimated_input_tokens: int
-
-    max_iterations: int
-
-    started_at: float
 
 # -----------------------------------------
 # Build Execution Result
@@ -752,3 +697,74 @@ class ProjectUsageResult(BaseModel):
     tasks: list[TaskUsageResult] = Field(
         default_factory=list
     )
+
+# -----------------------------------------
+# Graph Input State
+# -----------------------------------------
+class InputState(TypedDict):
+    instruction: str
+    existing_project_id: NotRequired[str]
+    original_instruction: NotRequired[str]
+
+# -----------------------------------------
+# Graph Output State
+# -----------------------------------------
+
+class OutputState(TypedDict):
+    task_id: str
+    project_id: str
+    status: TaskStatus
+    workspace_path: str
+    generated_files: list[str]
+    iteration: int
+    total_input_tokens: Annotated[int, add]
+    total_output_tokens: Annotated[int, add]
+    total_tokens: Annotated[int, add]
+    final_answer: str
+    error: str
+
+    # Phase 2 workflow results
+    task_type: NotRequired[
+        Literal["generation", "modification"]
+    ]
+
+    evaluation_result: NotRequired[
+        WebsiteEvaluationResult | None
+    ]
+
+    correction_result: NotRequired[
+        CorrectionResult | None
+    ]
+
+    modification_result: NotRequired[
+        ModificationResult | None
+    ]
+
+    usage: NotRequired[
+        TaskUsageResult | None
+    ]
+
+# -----------------------------------------
+# Internal Agent State
+# -----------------------------------------
+class AgentState(InputState, OutputState):
+
+    plan: WebsitePlan | None
+
+    messages: Annotated[
+        list[AnyMessage],
+        add_messages,
+    ]
+
+    logs: Annotated[
+        list[ExecutionLog],
+        add,
+    ]
+
+    estimated_input_tokens: int
+
+    max_iterations: int
+
+    started_at: float
+
+    timed_out: NotRequired[bool]

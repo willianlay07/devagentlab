@@ -43,6 +43,10 @@ from app.managers.evaluation_manager import EvaluationManager
 
 from app.agents.coding_agent import CodingAgent
 
+from app.managers.usage_manager import (
+    UsageManager,
+)
+
 from app.prompts.correction_prompt import (
     CORRECTION_SYSTEM_PROMPT,
 )
@@ -97,6 +101,7 @@ class CorrectionManager:
         workspace_manager: WorkspaceManager,
         evaluation_manager: EvaluationManager,
         coding_model: Any = None,
+        usage_manager: UsageManager | None = None,
     ):
 
         self.config = config
@@ -106,6 +111,8 @@ class CorrectionManager:
         self.evaluation_manager = evaluation_manager
 
         self.coding_model = coding_model
+
+        self.usage_manager = usage_manager
 
         self.task_manager = TaskManager(
             config
@@ -464,6 +471,27 @@ class CorrectionManager:
             )
         )
 
+        # -----------------------------------------
+        # Configure centralized usage tracking
+        # -----------------------------------------
+
+        usage_options = {}
+
+        if self.usage_manager is not None:
+
+            usage_options = {
+
+                "usage_manager": self.usage_manager,
+
+                "usage_stage": "correction",
+
+            }
+
+
+        # -----------------------------------------
+        # Create correction coding agent
+        # -----------------------------------------
+
         coding_agent = CodingAgent(
 
             config=self.config,
@@ -475,6 +503,8 @@ class CorrectionManager:
             tool_manager=tool_manager,
 
             model=self.coding_model,
+
+            **usage_options,
 
         )
 
@@ -1117,6 +1147,7 @@ class CorrectionManager:
         plan: WebsitePlan | None = None,
         original_instruction: str = "",
         save_report: bool = True,
+        initial_evaluation: WebsiteEvaluationResult | None = None,
     ) -> CorrectionResult:
 
         started_at = monotonic()
@@ -1155,15 +1186,30 @@ class CorrectionManager:
             # Initial evaluation
             # ---------------------------------
 
-            current_evaluation = (
-                self.evaluation_manager.evaluate_website(
+            if initial_evaluation is not None:
 
-                    project_id=project_id,
+                # Ensure the result belongs to this project.
 
-                    plan=plan,
+                if initial_evaluation.project_id != project_id:
 
+                    raise CorrectionError(
+                        "Initial evaluation belongs "
+                        "to another project."
+                    )
+
+                current_evaluation = initial_evaluation
+
+            else:
+
+                current_evaluation = (
+                    self.evaluation_manager.evaluate_website(
+
+                        project_id=project_id,
+
+                        plan=plan,
+
+                    )
                 )
-            )
 
             result.initial_evaluation = (
                 current_evaluation

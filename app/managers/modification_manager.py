@@ -35,6 +35,10 @@ from app.managers.correction_manager import CorrectionManager
 
 from app.agents.coding_agent import CodingAgent
 
+from app.managers.usage_manager import (
+    UsageManager,
+)
+
 from app.prompts.modification_prompt import (
     MODIFICATION_SYSTEM_PROMPT,
 )
@@ -82,6 +86,7 @@ class ModificationManager:
         evaluation_manager: EvaluationManager,
         correction_manager: CorrectionManager,
         coding_model: Any = None,
+        usage_manager: UsageManager | None = None,
     ):
 
         self.config = config
@@ -89,6 +94,22 @@ class ModificationManager:
         self.evaluation_manager = evaluation_manager
         self.correction_manager = correction_manager
         self.coding_model = coding_model
+
+        self.usage_manager = usage_manager
+
+        # -----------------------------------------
+        # Validate shared usage tracking
+        # -----------------------------------------
+        if self.usage_manager is not None:
+            if (
+                self.correction_manager.usage_manager
+                is not self.usage_manager
+            ):
+                raise ModificationError(
+                    "Modification Manager and "
+                    "Correction Manager must share "
+                    "the same Usage Manager."
+                )
 
         self.task_manager = TaskManager(config)
         self.token_manager = TokenManager(config)
@@ -309,12 +330,41 @@ class ModificationManager:
             tool_manager=tool_manager,
         )
 
+        # -----------------------------------------
+        # Configure centralized usage tracking
+        # -----------------------------------------
+
+        usage_options = {}
+
+        if self.usage_manager is not None:
+
+            usage_options = {
+
+                "usage_manager": self.usage_manager,
+
+                "usage_stage": "modification",
+
+            }
+
+
+        # -----------------------------------------
+        # Create modification coding agent
+        # -----------------------------------------
+
         coding_agent = CodingAgent(
+
             config=self.config,
+
             context_manager=context_manager,
+
             token_manager=self.token_manager,
+
             tool_manager=tool_manager,
+
             model=self.coding_model,
+
+            **usage_options,
+
         )
 
         return coding_agent, tool_manager
@@ -874,14 +924,28 @@ class ModificationManager:
                     # Reuse automatic correction
                     # -----------------------------
 
+                    correction_options = {}
+
+                    if self.usage_manager is not None:
+
+                        correction_options["initial_evaluation"] = (
+                            evaluation
+                        )
+
                     correction_result = (
                         self.correction_manager
                         .correct_website(
+
                             project_id=project_id,
+
                             plan=updated_plan,
+
                             original_instruction=(
                                 modification_instruction
                             ),
+
+                            **correction_options,
+
                         )
                     )
 

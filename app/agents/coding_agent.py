@@ -6,7 +6,14 @@ from langchain_openai import ChatOpenAI
 
 from app.core.config import AgentConfig
 
-from app.core.schemas import AgentState
+from app.core.schemas import (
+    AgentState,
+    UsageStage,
+)
+
+from app.managers.usage_manager import (
+    UsageManager,
+)
 
 from app.core.exceptions import CodingAgentError
 
@@ -32,9 +39,15 @@ class CodingAgent:
         token_manager: TokenManager,
         tool_manager: ToolManager,
         model: Any = None,
+        usage_manager: UsageManager | None = None,
+        usage_stage: UsageStage = "coding",
     ):
 
         self.config = config
+
+        self.usage_manager = usage_manager
+
+        self.usage_stage = usage_stage
 
         self.context_manager = context_manager
 
@@ -88,21 +101,77 @@ class CodingAgent:
 
         messages = context["messages"]
 
-        # Step 2: Invoke the model.
 
-        try:
+        # Step 2: Prepare the model invocation.
 
-            response = (
-                self.model_with_tools.invoke(
+        def call_model():
+
+            try:
+                return self.model_with_tools.invoke(
                     messages
+                )
+
+            except Exception as error:
+                raise CodingAgentError(
+                    "Unable to invoke coding agent."
+                ) from error
+
+
+        # Track actual model usage.
+
+        def tracked_call() -> dict[str, Any]:
+
+            response = call_model()
+
+            usage = (
+
+                self.token_manager.get_usage(response)
+
+                if isinstance(response, AIMessage)
+
+                else {}
+
+            )
+
+            return {
+                "response": response,
+                **usage,
+            }
+
+
+        tracked_result = None
+
+        # Execute the model invocation.
+
+        if self.usage_manager is None:
+
+            response = call_model()
+
+        else:
+
+            tracked_result = (
+                self.usage_manager.invoke_model(
+
+                    stage=self.usage_stage,
+
+                    operation="invoke_coding_agent",
+
+                    estimated_input_tokens=(
+                        context["estimated_input_tokens"]
+                    ),
+
+                    reserved_output_tokens=(
+                        self.config.agent_max_output_tokens
+                    ),
+
+                    callback=tracked_call,
+
+                    require_known_usage=True,
+
                 )
             )
 
-        except Exception as error:
-
-            raise CodingAgentError(
-                "Unable to invoke coding agent."
-            ) from error
+            response = tracked_result["response"]
 
         # Step 3: Validate the response.
 
@@ -120,10 +189,14 @@ class CodingAgent:
                 "invalid tool calls."
             )
 
-        # Step 4: Extract actual token usage.
+        # Step 4: Retrieve actual token usage.
 
-        usage = self.token_manager.get_usage(
-            response
+        usage = (
+            tracked_result
+            if tracked_result is not None
+            else self.token_manager.get_usage(
+                response
+            )
         )
 
         # Step 5: Return the execution result.

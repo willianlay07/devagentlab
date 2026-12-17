@@ -14,6 +14,10 @@ from app.core.schemas import WebsitePlan
 
 from app.core.exceptions import PlanningError
 
+from app.managers.usage_manager import (
+    UsageManager,
+)
+
 from app.prompts.planner_prompt import (
     PLANNER_SYSTEM_PROMPT,
 )
@@ -272,6 +276,7 @@ class TaskPlanner:
     def create_plan(
         self,
         instruction: str,
+        usage_manager: UsageManager | None = None,
     ) -> dict[str, Any]:
 
         messages = self.build_messages(
@@ -287,25 +292,77 @@ class TaskPlanner:
             )
         )
 
-        try:
+        # -----------------------------------------
+        # Prepare the model invocation
+        # -----------------------------------------
 
-            response = (
-                self.structured_model.invoke(
-                    messages
+        def call_model() -> dict[str, Any]:
+
+            try:
+
+                response = (
+                    self.structured_model.invoke(
+                        messages
+                    )
                 )
+
+            except Exception as error:
+
+                raise PlanningError(
+                    "Unable to generate website plan."
+                ) from error
+
+            if not isinstance(response, dict):
+
+                raise PlanningError(
+                    "Model returned an invalid website plan."
+                )
+
+            raw_message = response.get("raw")
+
+            usage = self.token_manager.get_usage(
+                raw_message
             )
 
-        except Exception as error:
+            return {
+                "response": response,
+                **usage,
+            }
 
-            raise PlanningError(
-                "Unable to generate website plan."
-            ) from error
 
-        raw_message = response.get("raw")
+        # -----------------------------------------
+        # Execute with optional usage tracking
+        # -----------------------------------------
 
-        usage = self.token_manager.get_usage(
-            raw_message
-        )
+        if usage_manager is None:
+
+            tracked_result = call_model()
+
+        else:
+
+            tracked_result = usage_manager.invoke_model(
+
+                stage="planning",
+
+                operation="create_plan",
+
+                estimated_input_tokens=(
+                    estimated_input_tokens
+                ),
+
+                reserved_output_tokens=(
+                    self.config.agent_max_output_tokens
+                ),
+
+                callback=call_model,
+
+                require_known_usage=True,
+
+            )
+
+        response = tracked_result["response"]
+
+        usage = tracked_result
 
         plan = response.get("parsed")
 

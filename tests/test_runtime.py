@@ -12,9 +12,21 @@ from app.core.config import AgentConfig
 from app.core.schemas import (
     WebsitePlan,
     PlanStep,
+    ExecutionResult,
+    BrowserValidationResult,
+    WebsiteEvaluationResult,
+    ModificationResult,
 )
 
 from app.core.exceptions import TaskError
+
+from app.managers.evaluation_manager import (
+    EvaluationManager,
+)
+
+from app.managers.modification_manager import (
+    ModificationManager,
+)
 
 from app.runtime.engine import AgentRuntime
 
@@ -34,12 +46,154 @@ from app.runtime.graph import (
 def config(tmp_path):
 
     return AgentConfig(
+
         _env_file=None,
+
         openai_api_key="test-key",
+
         workspace_root=tmp_path / "workspaces",
+
         agent_max_iterations=10,
+
         agent_max_input_tokens=64000,
+
         agent_max_execution_seconds=180,
+
+    ).model_copy(
+
+        update={
+            "usage_max_task_tokens": 2000000,
+            "usage_enforce_cost_limit": False,
+        }
+
+    )
+
+# -----------------------------------------
+# Mock technical website evaluation
+# -----------------------------------------
+
+@pytest.fixture(autouse=True)
+def mock_website_evaluation(
+    monkeypatch,
+):
+
+    def evaluate(
+        self,
+        project_id,
+        plan=None,
+        save_report=True,
+    ):
+
+        workspace = (
+            self.workspace_manager.get_workspace(
+                project_id
+            )
+        )
+
+        required_files = {
+            "index.html",
+            "assets/css/input.css",
+            "README.md",
+        }
+
+        if plan is not None:
+
+            required_files.update(
+                plan.pages
+            )
+
+            required_files.update(
+                filename
+                for step in plan.steps
+                for filename in step.target_files
+            )
+
+        missing = sorted(
+            filename
+            for filename in required_files
+            if not (
+                workspace / filename
+            ).is_file()
+        )
+
+        if missing:
+
+            return WebsiteEvaluationResult(
+
+                project_id=project_id,
+
+                passed=False,
+
+                status="failed",
+
+                requires_correction=False,
+
+                error=(
+                    "Required files are missing: "
+                    + ", ".join(missing)
+                ),
+
+            )
+
+        # Simulate compiled Tailwind CSS.
+
+        css_path = (
+            workspace
+            / "assets/css/style.css"
+        )
+
+        css_path.parent.mkdir(
+            parents=True,
+            exist_ok=True,
+        )
+
+        css_path.write_text(
+            "body { color: black; }",
+            encoding="utf-8",
+        )
+
+        return WebsiteEvaluationResult(
+
+            project_id=project_id,
+
+            passed=True,
+
+            status="passed",
+
+            score=100,
+
+            build_result=ExecutionResult(
+
+                operation="compile_tailwind",
+
+                success=True,
+
+            ),
+
+            browser_result=BrowserValidationResult(
+
+                project_id=project_id,
+
+                success=True,
+
+            ),
+
+            generated_files=(
+                self.workspace_manager.list_files(
+                    project_id
+                )
+            ),
+
+        )
+
+    monkeypatch.setattr(
+
+        EvaluationManager,
+
+        "evaluate_website",
+
+        evaluate,
+
     )
 
 
@@ -273,8 +427,13 @@ def test_successful_execution(runtime):
     assert set(result["generated_files"]) == {
         "index.html",
         "assets/css/input.css",
+        "assets/css/style.css",
         "README.md",
     }
+
+    assert result["evaluation_result"].passed
+
+    assert result["usage"].status == "completed"
 
 
 def test_token_accumulation(runtime):
@@ -315,6 +474,10 @@ def test_generated_files_exist(runtime):
 
     assert (
         workspace / "README.md"
+    ).is_file()
+
+    assert (
+        workspace / "assets/css/style.css"
     ).is_file()
 
 
@@ -477,7 +640,11 @@ def test_live_updates(runtime):
 
     assert "execute_tools" in node_names
 
-    assert "finalize_task" in node_names
+    assert "evaluate_website" in node_names
+
+    assert "finalize_validated_task" in node_names
+
+    assert "finalize_usage" in node_names
 
     assert "messages" not in result
 
@@ -538,4 +705,395 @@ def test_graph_diagram(runtime):
 
     assert "execute_tools" in diagram
 
-    assert "finalize_task" in diagram
+    assert "evaluate_website" in diagram
+
+    assert "correct_website" in diagram
+
+    assert "modify_website" in diagram
+
+    assert "finalize_validated_task" in diagram
+
+    assert "finalize_usage" in diagram
+
+# -----------------------------------------
+# Integrated runtime usage report
+# -----------------------------------------
+
+def test_runtime_generation_usage_report(
+    runtime,
+):
+
+    from pathlib import Path
+
+    result = runtime.run(
+        "Create a personal website"
+    )
+
+    usage = result["usage"]
+
+    assert result["status"] == "completed"
+
+    assert usage.status == "completed"
+
+    assert usage.task_type == "generation"
+
+    assert usage.task_id == result["task_id"]
+
+    assert usage.project_id == result["project_id"]
+
+    assert usage.model_calls == 5
+
+    assert usage.total_tokens == 1400
+
+    assert (
+        result["total_tokens"]
+        == usage.total_tokens
+    )
+
+    stages = {
+        stage.stage: stage
+        for stage in usage.stages
+    }
+
+    assert stages["planning"].calls == 1
+
+    assert stages["coding"].calls == 4
+
+    assert stages["build"].calls == 1
+
+    assert stages["browser"].calls == 1
+
+    assert stages["evaluation"].calls == 1
+
+    assert Path(
+        usage.report_path
+    ).is_file()
+
+# -----------------------------------------
+# Follow-up task usage isolation
+# -----------------------------------------
+
+def test_runtime_follow_up_usage_session(
+    runtime,
+    monkeypatch,
+):
+
+    first = runtime.run(
+        "Create a personal website"
+    )
+
+    assert first["status"] == "completed"
+
+    def mock_modify(
+        self,
+        project_id,
+        instruction,
+        original_instruction="",
+    ):
+
+        session = (
+            self.usage_manager.get_session()
+        )
+
+        assert session.task_type == "modification"
+
+        assert session.project_id == project_id
+
+        assert original_instruction == (
+            "Create a personal website"
+        )
+
+        self.usage_manager.record_model_usage(
+
+            stage="modification",
+
+            operation="invoke_coding_agent",
+
+            input_tokens=100,
+
+            output_tokens=50,
+
+            total_tokens=150,
+
+        )
+
+        return ModificationResult(
+
+            project_id=project_id,
+
+            instruction=instruction,
+
+            success=True,
+
+            status="modified",
+
+            iterations=1,
+
+            input_tokens=100,
+
+            output_tokens=50,
+
+            total_tokens=150,
+
+            generated_files=(
+                self.workspace_manager.list_files(
+                    project_id
+                )
+            ),
+
+            final_evaluation=(
+                first["evaluation_result"]
+            ),
+
+        )
+
+    monkeypatch.setattr(
+
+        ModificationManager,
+
+        "modify_website",
+
+        mock_modify,
+
+    )
+
+    second = runtime.run(
+
+        instruction="Change the hero section",
+
+        project_id=first["project_id"],
+
+        original_instruction=(
+            "Create a personal website"
+        ),
+
+    )
+
+    assert second["status"] == "completed"
+
+    assert (
+        second["project_id"]
+        == first["project_id"]
+    )
+
+    assert (
+        second["task_id"]
+        != first["task_id"]
+    )
+
+    assert (
+        second["workspace_path"]
+        == first["workspace_path"]
+    )
+
+    assert second["usage"].task_type == "modification"
+
+    assert first["usage"].total_tokens == 1400
+
+    assert second["usage"].total_tokens == 150
+
+    assert second["total_tokens"] == 150
+
+    assert (
+        first["usage"].report_path
+        != second["usage"].report_path
+    )
+
+def test_runtime_rejects_empty_project_id(
+    runtime,
+):
+
+    with pytest.raises(
+        TaskError,
+        match="Existing project ID cannot be empty",
+    ):
+
+        runtime.run(
+
+            instruction="Modify website",
+
+            project_id="   ",
+
+        )
+
+def test_runtime_budget_rejection(
+    config,
+    planner_model,
+    coding_model,
+):
+
+    limited_config = config.model_copy(
+
+        update={
+            "usage_max_task_tokens": 1,
+        }
+
+    )
+
+    runtime = AgentRuntime(
+
+        config=limited_config,
+
+        planner_model=planner_model,
+
+        coding_model=coding_model,
+
+    )
+
+    result = runtime.run(
+        "Create a website"
+    )
+
+    assert result["status"] == "failed"
+
+    assert (
+        result["usage"].status
+        == "budget_exceeded"
+    )
+
+    assert result["usage"].budget_exceeded
+
+    assert result["usage"].model_calls == 0
+
+    assert result["total_tokens"] == 0
+
+    planner_model.with_structured_output \
+        .return_value.invoke.assert_not_called()
+
+def test_runtime_callback_failure(
+    runtime,
+):
+
+    def broken_callback(
+        node_name,
+        update,
+    ):
+
+        raise RuntimeError(
+            "Display update failed."
+        )
+
+    result = runtime.run(
+
+        "Create a personal website",
+
+        on_update=broken_callback,
+
+    )
+
+    assert result["status"] == "completed"
+
+    assert result["usage"].status == "completed"
+
+    assert result["total_tokens"] == 1400
+
+def test_runtime_nonexistent_project(
+    runtime,
+):
+
+    task = runtime.task_manager.create_task(
+        "Create a website"
+    )
+
+    # Intentionally do not create the workspace.
+
+    result = runtime.run(
+
+        instruction="Change the website",
+
+        project_id=task["project_id"],
+
+    )
+
+    assert result["status"] == "failed"
+
+    assert result.get("usage") is None
+
+def test_runtime_unexpected_failure_saves_usage(
+    runtime,
+    monkeypatch,
+):
+
+    from pathlib import Path
+
+    captured = {}
+
+    def failing_create_graph(
+        usage_manager=None,
+    ):
+
+        task = runtime.task_manager.create_task(
+            "Create a website"
+        )
+
+        runtime.workspace_manager.create_workspace(
+            task["project_id"]
+        )
+
+        usage_manager.start_task(
+
+            task_id=task["task_id"],
+
+            project_id=task["project_id"],
+
+            task_type="generation",
+
+        )
+
+        usage_manager.record_model_usage(
+
+            stage="planning",
+
+            operation="create_plan",
+
+            input_tokens=500,
+
+            output_tokens=300,
+
+            total_tokens=800,
+
+        )
+
+        captured["usage_manager"] = (
+            usage_manager
+        )
+
+        graph = MagicMock()
+
+        graph.invoke.side_effect = RuntimeError(
+            "Unexpected graph failure."
+        )
+
+        return graph
+
+    monkeypatch.setattr(
+
+        runtime,
+
+        "create_graph",
+
+        failing_create_graph,
+
+    )
+
+    with pytest.raises(
+        TaskError,
+        match="Unexpected runtime execution error",
+    ):
+
+        runtime.run(
+            "Create a website"
+        )
+
+    session = (
+        captured["usage_manager"].get_session()
+    )
+
+    assert session.status == "failed"
+
+    assert session.total_tokens == 800
+
+    assert Path(
+        session.report_path
+    ).is_file()
+
