@@ -3,6 +3,7 @@ from pathlib import Path
 
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from decimal import Decimal
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
@@ -209,6 +210,33 @@ class AgentConfig(BaseSettings):
         "reports/modification"
     )
 
+    # Centralized usage tracking
+    usage_max_task_tokens: int = Field(
+        default=300000,
+        gt=0,
+    )
+
+    usage_max_task_cost_usd: Decimal = Field(
+        default=Decimal("2.00"),
+        gt=0,
+    )
+
+    usage_input_price_per_million: Decimal = Field(
+        default=Decimal("0"),
+        ge=0,
+    )
+
+    usage_output_price_per_million: Decimal = Field(
+        default=Decimal("0"),
+        ge=0,
+    )
+
+    usage_enforce_cost_limit: bool = False
+
+    usage_artifact_root: Path = Path(
+        "reports/usage"
+    )
+
     @property
     def workspace_path(self) -> Path:
 
@@ -272,6 +300,17 @@ class AgentConfig(BaseSettings):
         path = self.modification_artifact_root
 
         if not path.is_absolute():
+            path = PROJECT_ROOT / path
+
+        return path.resolve()
+
+    @property
+    def usage_artifact_path(self) -> Path:
+
+        path = self.usage_artifact_root
+
+        if not path.is_absolute():
+
             path = PROJECT_ROOT / path
 
         return path.resolve()

@@ -95,3 +95,12 @@ class ModificationError(DevAgentError):
 class ModificationTimeoutError(ModificationError):
     """Website modification exceeded its time budget."""
     pass
+
+class UsageError(DevAgentError):
+    """Usage tracking operation failed."""
+    pass
+
+
+class UsageBudgetExceededError(UsageError):
+    """Task token or estimated cost budget exceeded."""
+    pass

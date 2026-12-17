@@ -4,6 +4,7 @@ from typing import Annotated, Literal, TypedDict
 from langchain_core.messages import AnyMessage
 from langgraph.graph.message import add_messages
 from pydantic import BaseModel, Field
+from decimal import Decimal
 
 # -----------------------------------------
 # Task Status
@@ -560,3 +561,194 @@ class ModificationResult(BaseModel):
     report_path: str = ""
 
     error: str = ""
+
+# =========================================
+# Centralized Usage Tracking Schemas
+# =========================================
+
+UsageStage = Literal[
+    "planning",
+    "coding",
+    "correction",
+    "modification",
+    "build",
+    "browser",
+    "evaluation",
+]
+
+
+class ModelPricing(BaseModel):
+
+    model: str
+
+    input_price_per_million: Decimal = Field(
+        default=Decimal("0"),
+        ge=0,
+    )
+
+    output_price_per_million: Decimal = Field(
+        default=Decimal("0"),
+        ge=0,
+    )
+
+    configured: bool = False
+
+
+class UsageEvent(BaseModel):
+
+    event_id: str
+
+    stage: UsageStage
+
+    operation: str
+
+    model: str = ""
+
+    input_tokens: int = Field(
+        default=0,
+        ge=0,
+    )
+
+    output_tokens: int = Field(
+        default=0,
+        ge=0,
+    )
+
+    total_tokens: int = Field(
+        default=0,
+        ge=0,
+    )
+
+    estimated_cost_usd: Decimal | None = None
+
+    execution_seconds: float = Field(
+        default=0,
+        ge=0,
+    )
+
+    success: bool = True
+
+    usage_known: bool = True
+
+    error: str = ""
+
+    created_at: str
+
+
+class StageUsage(BaseModel):
+
+    stage: UsageStage
+
+    calls: int = 0
+
+    failed_calls: int = 0
+
+    unknown_usage_calls: int = 0
+
+    input_tokens: int = 0
+
+    output_tokens: int = 0
+
+    total_tokens: int = 0
+
+    estimated_cost_usd: Decimal | None = None
+
+    execution_seconds: float = 0
+
+
+class TaskUsageResult(BaseModel):
+
+    task_id: str
+
+    project_id: str
+
+    task_type: Literal[
+        "generation",
+        "correction",
+        "modification",
+    ]
+
+    model: str
+
+    status: Literal[
+        "running",
+        "completed",
+        "failed",
+        "budget_exceeded",
+        "timeout",
+    ] = "running"
+
+    pricing: ModelPricing
+
+    total_input_tokens: int = 0
+
+    total_output_tokens: int = 0
+
+    total_tokens: int = 0
+
+    estimated_cost_usd: Decimal | None = None
+
+    max_task_tokens: int
+
+    max_task_cost_usd: Decimal
+
+    cost_limit_enabled: bool = False
+
+    remaining_tokens: int = 0
+
+    remaining_cost_usd: Decimal | None = None
+
+    model_calls: int = 0
+
+    failed_model_calls: int = 0
+
+    unknown_usage_calls: int = 0
+
+    budget_exceeded: bool = False
+
+    execution_seconds: float = 0
+
+    stages: list[StageUsage] = Field(
+        default_factory=list
+    )
+
+    events: list[UsageEvent] = Field(
+        default_factory=list
+    )
+
+    started_at: str
+
+    completed_at: str = ""
+
+    report_path: str = ""
+
+    error: str = ""
+
+
+class ProjectUsageResult(BaseModel):
+
+    project_id: str
+
+    total_tasks: int = 0
+
+    completed_tasks: int = 0
+
+    failed_tasks: int = 0
+
+    total_input_tokens: int = 0
+
+    total_output_tokens: int = 0
+
+    total_tokens: int = 0
+
+    estimated_cost_usd: Decimal | None = None
+
+    model_calls: int = 0
+
+    unknown_usage_calls: int = 0
+
+    total_execution_seconds: float = 0
+
+    tasks: list[TaskUsageResult] = Field(
+        default_factory=list
+    )
