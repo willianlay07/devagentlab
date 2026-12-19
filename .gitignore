@@ -45,3 +45,9 @@ node_modules/
 
 # Temporary website build directories
 build_environment/build_tmp_*/
+
+# Persistent project metadata
+data/projects/
+
+# Persistent background job records
+data/jobs/
