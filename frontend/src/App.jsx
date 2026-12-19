@@ -6,7 +6,7 @@ import {
 
 import AppLayout from "./layouts/AppLayout.jsx";
 import ProtectedRoute from "./components/ProtectedRoute.jsx";
-import PagePlaceholder from "./components/PagePlaceholder.jsx";
+import AgentWorkspacePage from "./pages/AgentWorkspacePage.jsx";
 
 import LoginPage from "./pages/LoginPage.jsx";
 import DashboardPage from "./pages/DashboardPage.jsx";
@@ -45,14 +45,7 @@ export default function App() {
 
           <Route
             path="/projects/:projectId"
-            element={
-              <PagePlaceholder
-                title="Project Workspace"
-                description="Autonomous agent execution and secure live website preview will be implemented in Step 3.11."
-                linkTo="/projects"
-                linkLabel="My Projects"
-              />
-            }
+            element={<AgentWorkspacePage />}
           />
         </Route>
       </Route>

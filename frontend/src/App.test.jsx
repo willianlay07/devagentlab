@@ -67,11 +67,11 @@ describe("DevAgent Lab application", () => {
     expect(html).toContain("Website Instructions");
   });
 
-  it("renders the workspace placeholder", () => {
+  it("renders the agent workspace loading state", () => {
     const html = renderApp("/projects/proj_test");
 
-    expect(html).toContain("Project Workspace");
-    expect(html).toContain("Step 3.11");
+    expect(html).toContain("Agent Workspace");
+    expect(html).toContain("Loading project workspace...");
   });
 
   it("does not render the dashboard for anonymous users", () => {
