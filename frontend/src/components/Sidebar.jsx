@@ -8,7 +8,6 @@ import {
   LayoutDashboard,
   SquarePlus,
   FolderOpen,
-  Activity,
   X,
   CircleUserRound,
   LogOut,
@@ -192,32 +191,9 @@ export default function Sidebar({
       {/* Sidebar footer */}
       <div className="border-t border-app-border p-3">
 
-        <Link
-          to="/setup"
-          onClick={onNavigate}
-          title="Connection check"
-          aria-label="Connection check"
-          className={`flex min-h-11 items-center
-                      gap-3 rounded-lg px-3
-                      text-sm text-app-muted
-                      hover:bg-app-hover
-                      hover:text-app-text
-                      ${alignmentClass}`}
-        >
+        
 
-          <Activity
-            size={20}
-            className="shrink-0"
-            aria-hidden="true"
-          />
-
-          <span className={labelClass}>
-            Connection Check
-          </span>
-
-        </Link>
-
-        <div className="mt-3 space-y-2 border-t border-app-border pt-3">
+        <div className="space-y-2">
           <div className={`flex items-center gap-3 px-3 py-2 ${alignmentClass}`}>
             <CircleUserRound className="size-5 shrink-0 text-app-muted" />
 

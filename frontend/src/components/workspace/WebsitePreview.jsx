@@ -8,6 +8,7 @@ import {
   Monitor,
   Smartphone,
   RefreshCw,
+  Download,
 } from "lucide-react";
 
 import { ApiError } from "../../api/client.js";
@@ -17,18 +18,31 @@ import {
   validatePreviewUrl,
 } from "../../api/preview.js";
 
-export default function WebsitePreview({ projectId }) {
+import {
+  downloadWebsite,
+  buildDownloadFilename,
+} from "../../api/export.js";
+
+export default function WebsitePreview({
+  projectId,
+  projectName,
+}) {
   const [ticket, setTicket] = useState(null);
   const [device, setDevice] = useState("desktop");
   const [loading, setLoading] = useState(false);
   const [expired, setExpired] = useState(false);
   const [error, setError] = useState("");
 
+  const [downloading, setDownloading] = useState(false);
+  const [downloadError, setDownloadError] = useState("");
+  const downloadRef = useRef(null);
+
   const requestRef = useRef(null);
 
   useEffect(() => {
     return () => {
       requestRef.current?.abort();
+      downloadRef.current?.abort();
     };
   }, []);
 
@@ -114,6 +128,58 @@ export default function WebsitePreview({ projectId }) {
     }
   }
 
+  async function handleDownload() {
+    if (downloading) return;
+
+    setDownloading(true);
+    setDownloadError("");
+
+    const controller = new AbortController();
+    downloadRef.current = controller;
+
+    try {
+      const blob = await downloadWebsite(
+        projectId,
+        controller.signal
+      );
+
+      if (controller.signal.aborted) return;
+
+      const objectUrl = URL.createObjectURL(blob);
+
+      const link = document.createElement("a");
+
+      link.href = objectUrl;
+      link.download = buildDownloadFilename(
+        projectName
+      );
+
+      document.body.appendChild(link);
+
+      try {
+        link.click();
+      } finally {
+        link.remove();
+
+        setTimeout(() => {
+          URL.revokeObjectURL(objectUrl);
+        }, 30000);
+      }
+    } catch (err) {
+      if (controller.signal.aborted) return;
+
+      setDownloadError(
+        err instanceof ApiError
+          ? err.message
+          : "Unable to download website."
+      );
+    } finally {
+      if (!controller.signal.aborted) {
+        setDownloading(false);
+      }
+    }
+  }
+
   return (
     <section className="overflow-hidden rounded-xl border border-app-border bg-app-surface">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-app-border p-4">
@@ -164,6 +230,17 @@ export default function WebsitePreview({ projectId }) {
 
             {ticket ? "Refresh" : "Load Preview"}
           </button>
+
+          <button
+            type="button"
+            onClick={handleDownload}
+            disabled={downloading}
+            className="flex items-center gap-2 rounded-lg bg-app-primary px-3 py-2 text-sm font-medium text-white hover:bg-app-primary-hover disabled:opacity-50"
+          >
+            <Download className="size-4" />
+
+            {downloading ? "Downloading..." : "Download ZIP"}
+          </button>
         </div>
       </div>
 
@@ -173,6 +250,15 @@ export default function WebsitePreview({ projectId }) {
           className="p-4 text-sm text-app-danger"
         >
           {error}
+        </p>
+      )}
+
+      {downloadError && (
+        <p
+          role="alert"
+          className="p-4 text-sm text-app-danger"
+        >
+          {downloadError}
         </p>
       )}
 

@@ -307,6 +307,7 @@ function Workspace({ projectId }) {
             <WebsitePreview
               key={`${project.project_id}:${project.latest_task_id ?? project.updated_at}`}
               projectId={projectId}
+              projectName={project.name}
             />
           ) : (
             <section className="grid min-h-[360px] place-items-center rounded-xl border border-app-border bg-app-surface p-6">

@@ -42,9 +42,10 @@ export function createApiClient(
   async function request(
     path,
     {
-      method = 'GET',
+      method = "GET",
       body,
       signal,
+      responseType = "json",
     } = {},
   ) {
     const requestAuthVersion = authVersion
@@ -77,7 +78,10 @@ export function createApiClient(
     const requestMethod = method.toUpperCase()
 
     const headers = {
-      Accept: 'application/json',
+      Accept:
+        responseType === 'blob'
+          ? 'application/zip, application/json'
+          : 'application/json',
     }
 
     if (body !== undefined) {
@@ -121,6 +125,26 @@ export function createApiClient(
       !signal?.aborted
     ) {
       unauthorizedHandler?.()
+    }
+
+    if (
+      response.ok &&
+      responseType === 'blob'
+    ) {
+      const contentType = response.headers
+        .get('Content-Type')
+        ?.split(';')[0]
+        .trim()
+        .toLowerCase()
+
+      if (contentType !== 'application/zip') {
+        throw new ApiError(
+          502,
+          'The server did not return a valid ZIP response.',
+        )
+      }
+
+      return response.blob()
     }
 
     if (response.status === 204) {

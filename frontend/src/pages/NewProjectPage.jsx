@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { ArrowLeft, LoaderCircle } from "lucide-react";
+import { ArrowLeft, LoaderCircle, Sparkles } from "lucide-react";
 
 import { ApiError } from "../api/client.js";
 import { createProject } from "../api/projects.js";
@@ -12,6 +12,39 @@ export default function NewProjectPage() {
   const [instruction, setInstruction] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+
+  function handleTryExample() {
+    if (name.trim() || instruction.trim()) {
+      const confirmed = window.confirm(
+        "Replace your current inputs with an example project?"
+      );
+
+      if (!confirmed) return;
+    }
+
+    setName("Studio North");
+
+    setInstruction(
+      `Create a modern, responsive single-page website for a
+  creative design studio called Studio North.
+
+  Include:
+  - Hero section
+  - Services section
+  - Featured projects
+  - About us section
+  - Contact information
+  - Responsive mobile navigation
+
+  Use a navy blue and warm white color theme with clean
+  typography.
+
+  Use HTML, Tailwind CSS and vanilla JavaScript.
+  Do not connect to a database or backend service.`
+    );
+
+    setError("");
+  }
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -60,9 +93,21 @@ export default function NewProjectPage() {
         className="space-y-6 rounded-2xl border border-app-border bg-app-surface p-5 sm:p-8"
       >
         <div>
-          <h2 className="text-xl font-semibold">
-            Describe your website
-          </h2>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-xl font-semibold">
+              Describe your website
+            </h2>
+
+            <button
+              type="button"
+              onClick={handleTryExample}
+              disabled={submitting}
+              className="inline-flex items-center gap-2 rounded-lg border border-app-primary/40 px-3 py-2 text-sm font-medium text-app-primary hover:bg-app-primary/10 disabled:opacity-50"
+            >
+              <Sparkles className="size-4" />
+              Try Example
+            </button>
+          </div>
 
           <p className="mt-2 text-sm text-app-muted">
             Create a responsive static website using
