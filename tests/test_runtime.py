@@ -16,6 +16,7 @@ from app.core.schemas import (
     BrowserValidationResult,
     WebsiteEvaluationResult,
     ModificationResult,
+    EvaluationIssue,
 )
 
 from app.core.exceptions import TaskError
@@ -64,6 +65,7 @@ def config(tmp_path):
         update={
             "usage_max_task_tokens": 2000000,
             "usage_enforce_cost_limit": False,
+            "modification_auto_correction": True,
         }
 
     )
@@ -1096,4 +1098,756 @@ def test_runtime_unexpected_failure_saves_usage(
     assert Path(
         session.report_path
     ).is_file()
+
+
+# -----------------------------------------
+# Phase 2.8.9 — Integration test helpers
+# -----------------------------------------
+
+def enable_missing_file_correction(
+    monkeypatch,
+):
+
+    original_evaluate = (
+        EvaluationManager.evaluate_website
+    )
+
+    def evaluate(
+        self,
+        project_id,
+        plan=None,
+        save_report=True,
+    ):
+
+        result = original_evaluate(
+
+            self,
+
+            project_id=project_id,
+
+            plan=plan,
+
+            save_report=save_report,
+
+        )
+
+        if (
+            not result.passed
+            and result.error.startswith(
+                "Required files are missing"
+            )
+        ):
+
+            return result.model_copy(
+
+                update={
+
+                    "status": "needs_correction",
+
+                    "requires_correction": True,
+
+                    "total_errors": 1,
+
+                    "issues": [
+
+                        EvaluationIssue(
+
+                            category="source",
+
+                            priority="high",
+
+                            message=result.error,
+
+                            correctable=True,
+
+                        )
+
+                    ],
+
+                }
+
+            )
+
+        return result
+
+    monkeypatch.setattr(
+
+        EvaluationManager,
+
+        "evaluate_website",
+
+        evaluate,
+
+    )
+
+
+def get_usage_stages(result):
+
+    return {
+
+        stage.stage: stage
+
+        for stage in result["usage"].stages
+
+    }
+
+# -----------------------------------------
+# Test 1: Generation with automatic correction
+# -----------------------------------------
+
+def test_end_to_end_generation_with_correction(
+    runtime,
+    coding_model,
+    monkeypatch,
+):
+
+    enable_missing_file_correction(
+        monkeypatch
+    )
+
+    responses = successful_responses()
+
+    coding_model.bind_tools.return_value \
+        .invoke.side_effect = [
+
+            # Initial website generation.
+
+            responses[0],
+
+            responses[1],
+
+            final_message(),
+
+            # Automatic correction creates README.md.
+
+            responses[2],
+
+            final_message(),
+
+        ]
+
+    result = runtime.run(
+        "Create a personal website"
+    )
+
+    assert result["status"] == "completed"
+
+    assert result["evaluation_result"].passed
+
+    correction = result["correction_result"]
+
+    assert correction.success
+
+    assert correction.attempts_used == 1
+
+    assert correction.final_evaluation.passed
+
+    workspace = (
+        runtime.workspace_manager.get_workspace(
+            result["project_id"]
+        )
+    )
+
+    assert (workspace / "README.md").is_file()
+
+    assert (
+        workspace / "assets/css/style.css"
+    ).is_file()
+
+    usage = result["usage"]
+
+    stages = get_usage_stages(result)
+
+    assert stages["planning"].calls == 1
+
+    assert stages["coding"].calls == 3
+
+    assert stages["correction"].calls == 2
+
+    assert stages["evaluation"].calls == 2
+
+    assert usage.total_tokens == 1550
+
+    assert result["total_tokens"] == 1550
+
+    assert usage.status == "completed"
+
+# -----------------------------------------
+# Test 2: Correction without progress
+# -----------------------------------------
+
+def test_end_to_end_correction_no_progress(
+    runtime,
+    coding_model,
+    monkeypatch,
+):
+
+    enable_missing_file_correction(
+        monkeypatch
+    )
+
+    responses = successful_responses()
+
+    coding_model.bind_tools.return_value \
+        .invoke.side_effect = [
+
+            responses[0],
+
+            responses[1],
+
+            final_message(),
+
+            # Correction agent returns without
+            # making any source changes.
+
+            final_message(),
+
+        ]
+
+    result = runtime.run(
+        "Create a personal website"
+    )
+
+    assert result["status"] == "failed"
+
+    correction = result["correction_result"]
+
+    assert correction.success is False
+
+    assert correction.status == "no_progress"
+
+    assert correction.attempts_used == 1
+
+    assert result["usage"].status == "failed"
+
+    assert result["total_tokens"] == 1400
+
+    stages = get_usage_stages(result)
+
+    assert stages["correction"].calls == 1
+
+    assert stages["evaluation"].calls == 1
+
+# -----------------------------------------
+# Test 3: Successful website modification
+# -----------------------------------------
+
+def test_end_to_end_website_modification(
+    runtime,
+    planner_model,
+    coding_model,
+):
+
+    first = runtime.run(
+        "Create a personal website"
+    )
+
+    assert first["status"] == "completed"
+
+    project_id = first["project_id"]
+
+    workspace = (
+        runtime.workspace_manager.get_workspace(
+            project_id
+        )
+    )
+
+    original_index = (
+        workspace / "index.html"
+    ).read_bytes()
+
+    planner_calls = (
+        planner_model.with_structured_output
+        .return_value.invoke.call_count
+    )
+
+    coding_model.bind_tools.return_value \
+        .invoke.side_effect = [
+
+            create_file_message(
+
+                "about.html",
+
+                "<html><body>About Us</body></html>",
+
+                "modification_001",
+
+            ),
+
+            final_message(),
+
+        ]
+
+    second = runtime.run(
+
+        instruction="Add an about page",
+
+        project_id=project_id,
+
+        original_instruction=(
+            "Create a personal website"
+        ),
+
+    )
+
+    assert second["status"] == "completed"
+
+    assert first["project_id"] == second["project_id"]
+
+    assert first["task_id"] != second["task_id"]
+
+    assert (
+        first["workspace_path"]
+        == second["workspace_path"]
+    )
+
+    assert second["modification_result"].success
+
+    assert (
+        second["modification_result"].status
+        == "modified"
+    )
+
+    assert "about.html" in (
+        second["modification_result"].changed_files
+    )
+
+    assert (workspace / "about.html").is_file()
+
+    # Existing website content is preserved.
+
+    assert (
+        workspace / "index.html"
+    ).read_bytes() == original_index
+
+    # No new website planning invocation.
+
+    assert (
+        planner_model.with_structured_output
+        .return_value.invoke.call_count
+        == planner_calls
+    )
+
+    assert first["usage"].total_tokens == 1400
+
+    assert second["usage"].total_tokens == 300
+
+    assert second["usage"].task_type == "modification"
+
+    assert second["evaluation_result"].passed
+
+# -----------------------------------------
+# Test 4: Modification followed by correction
+# -----------------------------------------
+
+def test_end_to_end_modification_with_correction(
+    runtime,
+    coding_model,
+    monkeypatch,
+):
+
+    first = runtime.run(
+        "Create a personal website"
+    )
+
+    assert first["status"] == "completed"
+
+    original_evaluate = (
+        EvaluationManager.evaluate_website
+    )
+
+    def evaluate(
+        self,
+        project_id,
+        plan=None,
+        save_report=True,
+    ):
+
+        workspace = (
+            self.workspace_manager.get_workspace(
+                project_id
+            )
+        )
+
+        about_exists = (
+            workspace / "about.html"
+        ).is_file()
+
+        script_exists = (
+            workspace / "assets/js/main.js"
+        ).is_file()
+
+        if about_exists and not script_exists:
+
+            return WebsiteEvaluationResult(
+
+                project_id=project_id,
+
+                passed=False,
+
+                status="needs_correction",
+
+                requires_correction=True,
+
+                total_errors=1,
+
+                issues=[
+
+                    EvaluationIssue(
+
+                        category="source",
+
+                        priority="high",
+
+                        message=(
+                            "Required page script is missing."
+                        ),
+
+                        target_file="assets/js/main.js",
+
+                        correctable=True,
+
+                    )
+
+                ],
+
+            )
+
+        return original_evaluate(
+
+            self,
+
+            project_id=project_id,
+
+            plan=plan,
+
+            save_report=save_report,
+
+        )
+
+    monkeypatch.setattr(
+
+        EvaluationManager,
+
+        "evaluate_website",
+
+        evaluate,
+
+    )
+
+    coding_model.bind_tools.return_value \
+        .invoke.side_effect = [
+
+            # Website modification.
+
+            create_file_message(
+
+                "about.html",
+
+                "<html><body>About</body></html>",
+
+                "modify_001",
+
+            ),
+
+            final_message(),
+
+            # Automatic correction.
+
+            create_file_message(
+
+                "assets/js/main.js",
+
+                "console.log('Website ready');",
+
+                "correct_001",
+
+            ),
+
+            final_message(),
+
+        ]
+
+    second = runtime.run(
+
+        instruction="Add an about page",
+
+        project_id=first["project_id"],
+
+    )
+
+    assert second["status"] == "completed"
+
+    modification = second["modification_result"]
+
+    assert modification.success
+
+    assert (
+        modification.status
+        == "modified_and_corrected"
+    )
+
+    assert second["correction_result"].success
+
+    assert second["evaluation_result"].passed
+
+    stages = get_usage_stages(second)
+
+    assert stages["modification"].calls == 2
+
+    assert stages["correction"].calls == 2
+
+    # Baseline evaluation, modified website
+    # evaluation, and post-correction evaluation.
+
+    assert stages["evaluation"].calls == 3
+
+    assert second["usage"].total_tokens == 600
+
+    assert second["total_tokens"] == 600
+
+    assert second["usage"].task_type == "modification"
+
+# -----------------------------------------
+# Test 5: Correction exceeds task budget
+# -----------------------------------------
+
+def test_end_to_end_correction_budget_exceeded(
+    config,
+    planner_model,
+    coding_model,
+    monkeypatch,
+):
+
+    enable_missing_file_correction(
+        monkeypatch
+    )
+
+    limited_config = config.model_copy(
+
+        update={
+            "usage_max_task_tokens": 1000000,
+        }
+
+    )
+
+    runtime = AgentRuntime(
+
+        config=limited_config,
+
+        planner_model=planner_model,
+
+        coding_model=coding_model,
+
+    )
+
+    responses = successful_responses()
+
+    correction_response = responses[2]
+
+    # Simulate provider-reported usage exceeding
+    # our cumulative task budget.
+
+    correction_response.usage_metadata = {
+
+        "input_tokens": 1000000,
+
+        "output_tokens": 1,
+
+        "total_tokens": 1000001,
+
+    }
+
+    coding_model.bind_tools.return_value \
+        .invoke.side_effect = [
+
+            responses[0],
+
+            responses[1],
+
+            final_message(),
+
+            correction_response,
+
+        ]
+
+    result = runtime.run(
+        "Create a personal website"
+    )
+
+    assert result["status"] == "failed"
+
+    assert result["usage"].budget_exceeded
+
+    assert (
+        result["usage"].status
+        == "budget_exceeded"
+    )
+
+    assert result["usage"].total_tokens == (
+
+        800
+
+        + 450
+
+        + 1000001
+
+    )
+
+    assert (
+        result["total_tokens"]
+        == result["usage"].total_tokens
+    )
+
+    workspace = (
+        runtime.workspace_manager.get_workspace(
+            result["project_id"]
+        )
+    )
+
+    # The rejected model response must not
+    # result in execution of its tool call.
+
+    assert not (
+        workspace / "README.md"
+    ).exists()
+
+# -----------------------------------------
+# Test 6: Modification failure rolls back
+# -----------------------------------------
+
+def test_end_to_end_modification_budget_rollback(
+    config,
+    planner_model,
+    coding_model,
+):
+
+    limited_config = config.model_copy(
+
+        update={
+            "usage_max_task_tokens": 1000000,
+        }
+
+    )
+
+    runtime = AgentRuntime(
+
+        config=limited_config,
+
+        planner_model=planner_model,
+
+        coding_model=coding_model,
+
+    )
+
+    first = runtime.run(
+        "Create a personal website"
+    )
+
+    assert first["status"] == "completed"
+
+    project_id = first["project_id"]
+
+    workspace = (
+        runtime.workspace_manager.get_workspace(
+            project_id
+        )
+    )
+
+    original_files = {
+
+        filename: (
+            workspace / filename
+        ).read_bytes()
+
+        for filename in (
+            runtime.workspace_manager.list_files(
+                project_id
+            )
+        )
+
+    }
+
+    overspend = final_message()
+
+    overspend.usage_metadata = {
+
+        "input_tokens": 1000000,
+
+        "output_tokens": 1,
+
+        "total_tokens": 1000001,
+
+    }
+
+    coding_model.bind_tools.return_value \
+        .invoke.side_effect = [
+
+            create_file_message(
+
+                "about.html",
+
+                "<html><body>About</body></html>",
+
+                "modify_rollback_001",
+
+            ),
+
+            overspend,
+
+        ]
+
+    second = runtime.run(
+
+        instruction="Add an about page",
+
+        project_id=project_id,
+
+    )
+
+    assert second["status"] == "failed"
+
+    assert (
+        second["usage"].status
+        == "budget_exceeded"
+    )
+
+    modification = second["modification_result"]
+
+    assert modification.success is False
+
+    assert modification.rolled_back
+
+    assert not (
+        workspace / "about.html"
+    ).exists()
+
+    restored_files = {
+
+        filename: (
+            workspace / filename
+        ).read_bytes()
+
+        for filename in (
+            runtime.workspace_manager.list_files(
+                project_id
+            )
+        )
+
+    }
+
+    # Verify exact restoration of original files.
+
+    assert restored_files == original_files
+
+    assert second["usage"].total_tokens == (
+
+        150 + 1000001
+
+    )
+
+    assert (
+        second["total_tokens"]
+        == second["usage"].total_tokens
+    )
 
