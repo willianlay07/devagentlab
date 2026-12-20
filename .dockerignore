@@ -1,0 +1,37 @@
+# Git
+.git
+.gitignore
+
+# Python
+.venv
+venv
+**/__pycache__
+**/*.pyc
+.pytest_cache
+.mypy_cache
+.ruff_cache
+
+# Environment variables
+**/.env
+**/.env.*
+
+# Node.js
+**/node_modules
+**/dist
+
+# Local generated data
+workspaces/
+reports/
+data/
+logs/
+
+# Frontend - built separately
+frontend/
+
+# Operating system
+.DS_Store
+**/.DS_Store
+
+# IDE
+.vscode/
+.idea/
