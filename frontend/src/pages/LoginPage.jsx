@@ -15,8 +15,8 @@ export default function LoginPage() {
 
   const location = useLocation();
 
-  const [username, setUsername] = useState("");
-  const [password, setPassword] = useState("");
+  const [username, setUsername] = useState("admin");
+  const [password, setPassword] = useState("0303492C@");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
