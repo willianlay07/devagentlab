@@ -1,0 +1,32 @@
+services:
+
+  backend:
+    image: devagent-backend:production
+
+    environment:
+      API_DOCS_ENABLED: "false"
+      API_AUTH_COOKIE_SECURE: "true"
+
+      API_CORS_ORIGINS: '["https://devagentlab.com"]'
+
+      API_PREVIEW_BASE_URL: https://preview.devagentlab.com
+
+      API_PREVIEW_FRAME_ANCESTORS: '["https://devagentlab.com"]'
+
+
+  preview:
+    image: devagent-backend:production
+
+    environment:
+      API_PREVIEW_BASE_URL: https://preview.devagentlab.com
+
+      API_PREVIEW_FRAME_ANCESTORS: '["https://devagentlab.com"]'
+
+
+  frontend:
+    image: devagent-frontend:production
+
+    build:
+      args:
+        VITE_API_BASE_URL: https://devagentlab.com/api
+        VITE_PREVIEW_ORIGIN: https://preview.devagentlab.com
