@@ -13,7 +13,7 @@ RUN npm ci --no-audit --no-fund
 
 # Vite build-time configuration
 ARG VITE_API_BASE_URL=http://127.0.0.1:8000/api
-ARG VITE_PREVIEW_ORIGIN=http://localhost:8001
+ARG VITE_PREVIEW_ORIGIN=http://localhost:8002
 
 ENV VITE_API_BASE_URL=${VITE_API_BASE_URL} \
     VITE_PREVIEW_ORIGIN=${VITE_PREVIEW_ORIGIN}

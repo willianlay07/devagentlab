@@ -76,6 +76,9 @@ RUN groupadd --gid 10001 devagent \
         /app/reports \
         /app/logs
 
+# Allow temporary Tailwind build files
+RUN chown devagent:devagent /app/build_environment
+
 ENV HOME=/home/devagent
 
 USER devagent
