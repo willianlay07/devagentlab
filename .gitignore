@@ -1,7 +1,10 @@
 # Environment variables
 .env
 .env.*
+
+# Allow environment templates
 !.env.example
+!.env.production.example
 
 # Virtual environment
 .venv/
